@@ -1,21 +1,22 @@
 マップごとにローカルメモを残すMODです。  
 マップの特徴や課題を残して、再度プレイする時などに確認ができます。  
 
-<img width="50%" height="50%" alt="image" src="https://github.com/user-attachments/assets/e022f62c-b296-4dbb-aee9-f0455bb3b6f6" />  
+<img width="50%" height="50%" alt="image" src="https://github.com/user-attachments/assets/e022f62c-b296-4dbb-aee9-f0455bb3b6f6" />
 
 更新日時が表示されるため、メモを残した日時も確認できます。  
 設定が有効の場合、マップのBSRとRatingが表示されます。【v1.1】
-<sup>$\color{green}{\text{※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。}}$</sup>  
 
-<img width="50%" height="50%" alt="image" src="https://github.com/user-attachments/assets/9f549ec2-9286-4079-b6c4-b9a20e58211c" />  
+*※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。*
+
+<img width="50%" height="50%" alt="image" src="https://github.com/user-attachments/assets/9f549ec2-9286-4079-b6c4-b9a20e58211c" />
 
 辞書ファイルや入力履歴から入力候補が表示されます。  
 
-<img width="50%" height="50%" alt="image" src="https://github.com/user-attachments/assets/9e0a38a0-7945-4e42-a541-5822f1548433" />  
+<img width="50%" height="50%" alt="image" src="https://github.com/user-attachments/assets/9e0a38a0-7945-4e42-a541-5822f1548433" />
 
 「🛈」タブには、BeatSaverのマップ説明文などが表示されます。【v1.1】
 
-## インストール  
+## インストール
 
 Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動します。
 
@@ -25,10 +26,12 @@ Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動しま�
 
   ジャケットの右下のペンマークのアイコンを押すことでメモ編集画面が開きます。
 
-  <img width="30%" height="30%" alt="image" src="https://github.com/user-attachments/assets/44d48c05-91ae-4b53-be06-9dd8624034a6" />  
-  メモがある場合、ツールチップでメモの内容を確認できます。(ペンマークのアイコンが変わります)  
-  <img width="30%" height="30%" alt="image" src="https://github.com/user-attachments/assets/f0771c7d-d2e1-470b-ba10-b168d9d4a05f" />
-  
+<img width="30%" height="30%" alt="image" src="https://github.com/user-attachments/assets/44d48c05-91ae-4b53-be06-9dd8624034a6" />
+
+メモがある場合、ツールチップでメモの内容を確認できます。(ペンマークのアイコンが変わります)
+
+<img width="30%" height="30%" alt="image" src="https://github.com/user-attachments/assets/f0771c7d-d2e1-470b-ba10-b168d9d4a05f" />
+
 ### メモ編集画面
 
   編集したメモは「Save」で保存し、「Close」で画面を閉じます。  
@@ -44,7 +47,7 @@ Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動しま�
 
 - 「あ/ア」タブ  
     ひらがな、カタカナが入力できます。  
-    <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/b9a90605-94ef-456b-8d1b-fa71545eabfa" />  
+    <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/b9a90605-94ef-456b-8d1b-fa71545eabfa" />
 
 - 「🙂」タブ  
     絵文字が入力できます。  
@@ -53,20 +56,24 @@ Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動しま�
 
 - 「🛈」タブ【v1.1】  
     BeatSaverのマップ情報(説明文、パブリッシュ日、Rating)が表示されます。  
-    「GET LATEST」ボタンを押すとBeatSaverから最新情報を取得します。
+    「GET LATEST」ボタンを押すとBeatSaverから最新情報を取得します。\
     説明文は自動翻訳できます（既定はオフ）。詳しくは[譜面説明の翻訳](#譜面説明の翻訳)を参照してください。【v1.3】  
-     <sup>$\color{green}{\text{※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。(設定画面のBeatSaver Access Modeを参照)}}$</sup>  
-    <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/9e0a38a0-7945-4e42-a541-5822f1548433" />  
+     *※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。(設定画面のBeatSaver Access Modeを参照)*
+    <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/9e0a38a0-7945-4e42-a541-5822f1548433" />
 
 - ImageCoverExpanderと一緒に使う場合【v1.3】  
     カバー画像が詳細画面全体に広がっているときは、カバーの左上の角に「i」の印が表示され、その印にカーソルを当てたときだけカバー画像のツールチップ（BeatSaverの説明文）が表示されます。  
     明るいカバーでも読めるよう、お気に入り（♡）と譜面情報（NPS・ノーツ数など）の後ろに暗い下地を表示します（「Show description in cover hover hint」が有効のときだけ）。  
 
-### 設定画面  
+### 設定画面
 
-  表示や入力履歴を設定できます。括弧内はゲーム内の設定名です。  
-  <sup>$\color{green}{\text{※メモ編集画面の入力候補には、辞書ファイルの候補より上に入力履歴の候補が新しい順に表示されます。}}$</sup>  
+表示や入力履歴を設定できます。\
+括弧内はゲーム内の設定名です。
+
+  *※メモ編集画面の入力候補には、辞書ファイルの候補より上に入力履歴の候補が新しい順に表示されます。*
+
   <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/de0fb5a1-2890-4904-b891-b1a60e3f1dcc" />
+
   <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/72113253-6ec6-47a9-a306-4226d604bd51" />
 
 | 項目 | 説明 |
@@ -82,9 +89,9 @@ Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動しま�
 | 翻訳先（Translation Language） | 説明文を翻訳する言語を選びます。 |
 | 入力履歴の保存件数（Max History Count） | 履歴ファイルに保存する件数を設定します。0～5000(デフォルト値:1000) |
 | 入力候補に出す履歴の件数（History Show Count） | 入力候補に表示する件数を設定します。0～10(デフォルト値:3) |
-| 入力履歴を削除（CLEAR HISTORY） | 履歴ファイルを削除し、入力履歴をクリアします。 |  
+| 入力履歴を削除（CLEAR HISTORY） | 履歴ファイルを削除し、入力履歴をクリアします。 |
 
-<sup>$\color{green}{\text{※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。}}$</sup>  
+*※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。*
 
 ### メモファイル形式
 
@@ -96,11 +103,11 @@ bsrCode、beatSaverUrl、autoCreateEmptyMemoを追加しています。【v1.1�
 
 ### 辞書ファイルをカスタマイズ
 
-  「<BeatSaber>\UserData\MapMemo」フォルダの「#dictionary.txt」を編集することで入力候補に表示される単語を追加/変更できます。
+  `<BeatSaber>\UserData\MapMemo`フォルダの`#dictionary.txt`を編集することで入力候補に表示される単語を追加/変更できます。
 
 ### キーバインディングをカスタマイズ
 
- 「<BeatSaber>\UserData\MapMemo」フォルダの「#key_bindings.json」を編集することでキーバインドを変更できます。  
+ `<BeatSaber>\UserData\MapMemo`フォルダの`#key_bindings.json`を編集することでキーバインドを変更できます。\
  (文字や絵文字の追加も可能です)
 
 - 「A」タブのキーのバインド
@@ -113,10 +120,10 @@ bsrCode、beatSaverUrl、autoCreateEmptyMemoを追加しています。【v1.1�
    絵文字の範囲を文字コードで複数設定することで絵文字が入力候補に表示されます。
   - keyNo:1～64 (type:Emoji)  
      並び順:左上から右  
-     <sup>$\color{green}{\text{※比較的新しい絵文字は使用できません。(ゲーム画面で?と表示されます)}}$</sup>
+     *※比較的新しい絵文字は使用できません。(ゲーム画面で?と表示されます)*
   - デフォルトで表示される全絵文字一覧はこちら  
      [全絵文字リスト(v1.0.0)](https://github.com/Buri28/MapMemo/blob/v1.2.0/docs/all_emoji_list_v1.0.0.txt)  
-     <sup>$\color{green}{\text{※ゲーム画面ではフォントが異なるため表示は異なります。}}$</sup>
+     *※ゲーム画面ではフォントが異なるため表示は異なります。*
 
 ## 譜面説明の翻訳
 
@@ -124,12 +131,12 @@ bsrCode、beatSaverUrl、autoCreateEmptyMemoを追加しています。【v1.1�
 メモ編集画面の「🛈」タブで自動翻訳（Auto Translate）をオンにすると、譜面説明をこの PC 上で自動翻訳します。\
 訳文は「🛈」タブとカバー画像のツールチップに表示されます。
 
-![「🛈」タブに日本語の訳文を表示した例](/docs/images/v1.3/translation.png)
+<img width="50%" alt="「🛈」タブに日本語の訳文を表示した例" src="./docs/images/v1.3/translation.png" />
 
 THR が未導入の状態で自動翻訳をオンにすると、「🛈」タブに「Install TinyHonyakuRouter」が表示されます。\
 このボタンからゲーム内で配布元と容量を確認し、Windows 版を導入できます。
 
-![THR が未導入のときに「🛈」タブに表示される Install TinyHonyakuRouter ボタン](/docs/images/v1.3/translation-install.png)
+<img width="50%" alt="THR が未導入のときに「🛈」タブに表示される Install TinyHonyakuRouter ボタン" src="./docs/images/v1.3/translation-install.png" />
 
 ### TinyHonyakuRouter
 
