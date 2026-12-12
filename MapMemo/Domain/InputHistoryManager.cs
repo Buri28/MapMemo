@@ -54,7 +54,7 @@ namespace MapMemo.Domain
         /// </summary>
         public static void DeleteHistory()
         {
-            var path = Path.Combine("UserData", "MapMemo", "#input_history.txt");
+            var path = Path.Combine(BeatSaberUtils.GetBeatSaberUserDataPath("MapMemo"), "#input_history.txt");
             if (File.Exists(path))
                 File.Delete(path);
 
@@ -86,6 +86,8 @@ namespace MapMemo.Domain
             {
                 HistoryList.RemoveAt(0);
             }
+            // ゲームがクラッシュ・強制終了しても、そのセッションの履歴が消えないよう、追加のたびに保存する
+            SaveHistory();
         }
 
         /// <summary>
@@ -148,13 +150,13 @@ namespace MapMemo.Domain
             try
             {
                 if (string.IsNullOrEmpty(historyFilePath) || HistoryList == null) return;
-                File.WriteAllLines(historyFilePath, HistoryList.Select(
-                    kv => kv.Key != null ? $"{kv.Key},{kv.Value}" : kv.Value));
-                Plugin.Log?.Info($"Input history saved. {HistoryList.Count} entries.");
+                var lines = HistoryList.Select(kv => kv.Key != null ? $"{kv.Key},{kv.Value}" : kv.Value);
+                SafeFile.WriteAllText(historyFilePath, string.Concat(lines.Select(line => line + Environment.NewLine)));
+                if (Plugin.VerboseLogs) Plugin.Log?.Info($"Input history saved. {HistoryList.Count} entries.");
             }
             catch (Exception ex)
             {
-                Plugin.Log?.Error($"Failed to save input history: {ex}");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"Failed to save input history: {ex}");
             }
         }
 

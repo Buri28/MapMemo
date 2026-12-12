@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Mapmemo.Models;
 using MapMemo.Models;
@@ -75,30 +76,69 @@ namespace MapMemo.Domain
 
         /// <summary>
         /// 同期的にメモを読み込みます。UI スレッドでの同期表示に使用します。
+        /// 中身が壊れていて読めないファイルは .bak に退避してから「メモ無し」として扱います。
+        /// 退避しないと、次の保存や空のメモの自動作成で、元のファイルが黙って消えるためです。
         /// </summary>
         public static MemoEntry Load(LevelContext levelContext)
         {
+            return Load(levelContext, out _);
+        }
+
+        /// <summary>
+        /// 同期的にメモを読み込みます。
+        /// <paramref name="unreadable"/> は、ファイルはあるが読めなかった（ロックなど、中身以外の理由）ときに true になります。
+        /// このときはファイルを残しているので、呼び出し側は上書きしないでください。
+        /// </summary>
+        public static MemoEntry Load(LevelContext levelContext, out bool unreadable)
+        {
+            unreadable = false;
             var key = levelContext.GetLevelId();
 
-            EnsureDir();
-            FileInfo existFileInfo = GetMatchKeyFile(levelContext.GetLevelHash());
+            FileInfo existFileInfo;
+            try
+            {
+                EnsureDir();
+                existFileInfo = GetMatchKeyFile(levelContext.GetLevelHash());
+            }
+            catch (Exception ex)
+            {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MemoRepository.Load: could not search memo files: {ex.Message}");
+                unreadable = true;
+                return null;
+            }
             if (existFileInfo == null) return null;
             string path = existFileInfo.FullName;
 
             if (!File.Exists(path)) return null;
+            string json;
             try
             {
-                var json = File.ReadAllText(path, Encoding.UTF8);
+                json = File.ReadAllText(path, Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MemoRepository.Load: could not read '{path}': {ex.Message}");
+                unreadable = true;
+                return null;
+            }
+            try
+            {
                 var entry = JsonConvert.DeserializeObject<MemoEntry>(json);
-                if (entry == null) return null;
+                if (entry == null) throw new JsonSerializationException("The memo file does not contain an object.");
                 entry.key = entry.key ?? key;
                 entry.songName = entry.songName ?? levelContext.GetSongName();
                 entry.songAuthor = entry.songAuthor ?? levelContext.GetSongAuthor();
                 entry.levelAuthor = entry.levelAuthor ?? levelContext.GetLevelAuthor();
                 return entry;
             }
-            catch
+            catch (Exception ex) when (ex is JsonException || ex is ArgumentException || ex is InvalidCastException)
             {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MemoRepository.Load: memo file is broken '{path}': {ex.Message}");
+                if (SafeFile.MoveAsideCorrupted(path) == null)
+                {
+                    // 退避できなかったファイルは残したまま、上書きもさせない
+                    unreadable = true;
+                }
                 return null;
             }
         }
@@ -118,55 +158,77 @@ namespace MapMemo.Domain
             return new FileInfo(files[0]);
         }
 
+        // 同じメモへの保存（プレイ後の自動作成と SAVE など）が重なっても、片方の途中に割り込まないよう 1 件ずつ保存する
+        private static readonly SemaphoreSlim saveLock = new SemaphoreSlim(1, 1);
+
         /// <summary>
         /// メモを非同期で保存します。メモが空文字の場合はファイルを削除します。
+        /// 新しい内容を一時ファイルに書き切ってから置き換え、ファイル名が変わったときだけ古いファイルを消します。
+        /// 先に消してから書くと、書き込みに失敗したときにメモが無くなるためです。
         /// </summary>
         public static async Task SaveAsync(MemoEntry entry, bool isEmptyFile = false)
         {
-            EnsureDir();
-            DeleteExistingMemoFile(entry);
-            // 既存ファイルがあれば削除（キー変更や曲名・作者名変更に対応）
-            // メモが空文字（0文字）の場合はファイルを削除して終了
-            if (string.IsNullOrEmpty(entry.memo) && !isEmptyFile)
+            await saveLock.WaitAsync();
+            try
             {
-                return;
-            }
+                EnsureDir();
+                var oldFile = GetMatchKeyFile(entry.GetLevelHash());
+                // 空のメモの自動作成は、ロックを待つ間に SAVE などでメモができていたら書かない（ユーザーのメモを空で上書きしないため）
+                if (isEmptyFile && oldFile != null)
+                {
+                    if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoRepository.SaveAsync: memo already exists, skip auto-create '{oldFile.FullName}'");
+                    return;
+                }
+                // メモが空文字（0文字）の場合はファイルを削除して終了
+                if (string.IsNullOrEmpty(entry.memo) && !isEmptyFile)
+                {
+                    DeleteMemoFile(oldFile, entry);
+                    return;
+                }
 
-            string path = BuildFileName(entry.GetLevelHash() ?? "unknown",
-                            entry.songName ?? "unknown",
-                            entry.levelAuthor ?? "unknown",
-                            entry.bsrCode ?? "unknown");
-            entry.updatedAt = DateTime.UtcNow;
-            var json = JsonConvert.SerializeObject(entry, Formatting.Indented);
-            if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoRepository.SaveAsync: "
-                                            + $"path='{path}' "
-                                            + entry.ToString());
-            using (var sw = new StreamWriter(path, false, Encoding.UTF8))
+                string path = BuildFileName(entry.GetLevelHash() ?? "unknown",
+                                entry.songName ?? "unknown",
+                                entry.levelAuthor ?? "unknown",
+                                entry.bsrCode ?? "unknown");
+                entry.updatedAt = DateTime.UtcNow;
+                var json = JsonConvert.SerializeObject(entry, Formatting.Indented);
+                if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoRepository.SaveAsync: "
+                                                + $"path='{path}' "
+                                                + entry.ToString());
+                var temp = path + ".tmp";
+                using (var sw = new StreamWriter(temp, false, Encoding.UTF8))
+                {
+                    await sw.WriteAsync(json);
+                }
+                SafeFile.ReplaceWith(temp, path);
+
+                // 曲名・作者名・BSR が変わってファイル名が変わったときだけ、古いファイルを消す
+                if (oldFile != null && !string.Equals(Path.GetFullPath(oldFile.FullName), Path.GetFullPath(path),
+                        StringComparison.OrdinalIgnoreCase))
+                    DeleteMemoFile(oldFile, entry);
+            }
+            finally
             {
-                await sw.WriteAsync(json);
+                saveLock.Release();
             }
         }
 
         /// <summary>
-        /// 既存のメモファイルを削除します（キー変更や曲名・作者名変更に対応）。
-        /// </summary> 
-        private static void DeleteExistingMemoFile(MemoEntry entry)
+        /// 既存のメモファイルを削除します（メモを空にしたとき、またはファイル名が変わったとき）。
+        /// </summary>
+        private static void DeleteMemoFile(FileInfo existFileInfo, MemoEntry entry)
         {
-            FileInfo existFileInfo = GetMatchKeyFile(entry.GetLevelHash());
-            if (existFileInfo != null)
+            if (existFileInfo == null) return;
+            try
             {
-                try
-                {
-                    File.Delete(existFileInfo.FullName);
-                    if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoRepository.SaveAsync: "
-                        + $"Deleted old file due to key/name/author change "
-                        + $"path='{existFileInfo.FullName}' hash='{entry.GetLevelHash()}'");
-                }
-                catch (Exception e)
-                {
-                    Plugin.Log?.Warn($"MemoRepository.SaveAsync: "
-                                    + $"Failed to delete old file '{existFileInfo.FullName}': {e.Message}");
-                }
+                File.Delete(existFileInfo.FullName);
+                if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoRepository.SaveAsync: "
+                    + $"Deleted old file path='{existFileInfo.FullName}' hash='{entry.GetLevelHash()}'");
+            }
+            catch (Exception e)
+            {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MemoRepository.SaveAsync: "
+                                + $"Failed to delete old file '{existFileInfo.FullName}': {e.Message}");
             }
         }
     }

@@ -48,6 +48,32 @@ namespace Mapmemo.Models
         /// </summary>
         public string BeatSaverAccessMode { get; set; } = "Semi-Auto";
 
+        public bool AutoTranslateDescription { get; set; }
+
+        [JsonIgnore]
+        internal bool TinyHonyakuRouterSelected => UseTinyHonyakuRouter ?? !UseOllama;
+
+        public bool? UseTinyHonyakuRouter { get; set; }
+        public bool UseOllama { get; set; }
+        /// <summary>
+        /// 廃止した Managed MTranServer の保存値。読み込むと TinyHonyakuRouter に移す（保存し直すと消える）。本体やモデルは取得しない。
+        /// </summary>
+        [JsonProperty("UseManagedMTran")]
+        private bool LegacyUseManagedMTran { set => legacyManagedMTran = value; }
+        private bool legacyManagedMTran;
+
+        // JSON の項目順に依存しないよう、読み込みの完了後に TinyHonyakuRouter へ移す
+        [System.Runtime.Serialization.OnDeserialized]
+        private void MigrateLegacyEngine(System.Runtime.Serialization.StreamingContext context)
+        {
+            if (!legacyManagedMTran) return;
+            UseTinyHonyakuRouter = true;
+            UseOllama = false;
+            legacyManagedMTran = false;
+        }
+        public string OllamaSource { get; set; }
+        public string DescriptionTranslationTarget { get; set; }
+
         /// <summary>
         /// イベント表示を有効にするかどうか
         /// </summary>

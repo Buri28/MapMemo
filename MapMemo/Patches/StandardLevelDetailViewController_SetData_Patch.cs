@@ -1,3 +1,4 @@
+using System;
 using System.Reflection;
 using MapMemo.Models;
 
@@ -17,28 +18,39 @@ namespace MapMemo.Patches
         /// <param name="beatmapLevel">SetData に渡された BeatmapLevel オブジェクト</param>
         public static void Postfix(object __instance, object beatmapLevel)
         {
-            var mapLevel = beatmapLevel as BeatmapLevel;
-
-            LevelContext levelContext = new LevelContext(mapLevel);
-            if (Plugin.VerboseLogs)
+            // Postfix の例外はゲーム本体の SetData の呼び出し元まで届くため、ここで止める
+            try
             {
-                Plugin.Log?.Info($"SetData called with "
-                    + $"level: {mapLevel.songName} by {mapLevel.songAuthorName}, ID: {mapLevel.levelID}");
-                levelContext.DebugLog();
-            }
-            // 詳細画面のViewを取得
-            var field = typeof(StandardLevelDetailViewController)
-                .GetField("_standardLevelDetailView", BindingFlags.NonPublic | BindingFlags.Instance);
-            var view = field?.GetValue(__instance) as StandardLevelDetailView;
+                var mapLevel = beatmapLevel as BeatmapLevel;
+                if (mapLevel == null) return;
 
-            if (!levelContext.IsValid())
-            {
-                Plugin.Log?.Warn($"MapMemo: Suppressing SelectionHook due to non-meaningful "
-                    + $"key='{levelContext.GetLevelId()}'");
-                return;
+                LevelContext levelContext = new LevelContext(mapLevel);
+                if (Plugin.VerboseLogs)
+                {
+                    Plugin.Log?.Info($"SetData called with "
+                        + $"level: {mapLevel.songName} by {mapLevel.songAuthorName}, ID: {mapLevel.levelID}");
+                    levelContext.DebugLog();
+                }
+                // 詳細画面のViewを取得
+                var view = ViewField?.GetValue(__instance) as StandardLevelDetailView;
+
+                if (!levelContext.IsValid())
+                {
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MapMemo: Suppressing SelectionHook due to non-meaningful "
+                        + $"key='{levelContext.GetLevelId()}'");
+                    return;
+                }
+                // OnSongSelected は中で例外を受け止めるので、待たずに戻る
+                _ = SelectionHook.OnSongSelected(view, levelContext);
             }
-            SelectionHook.OnSongSelected(view, levelContext).ConfigureAwait(false);
+            catch (Exception ex)
+            {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"SetData postfix failed: {ex}");
+            }
         }
+
+        private static readonly FieldInfo ViewField = typeof(StandardLevelDetailViewController)
+            .GetField("_standardLevelDetailView", BindingFlags.NonPublic | BindingFlags.Instance);
 
     }
 }

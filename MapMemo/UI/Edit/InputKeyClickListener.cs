@@ -54,7 +54,7 @@ namespace MapMemo.UI.Edit
             }
             catch (Exception ex)
             {
-                Plugin.Log?.Warn($"KeyClickListener.OnPointerClick: {ex}");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"KeyClickListener.OnPointerClick: {ex}");
             }
         }
     }

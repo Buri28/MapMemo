@@ -142,7 +142,7 @@ namespace MapMemo.Services
             }
             catch (Exception ex)
             {
-                Plugin.Log?.Warn($"ApplyKeyBindings failed: {ex}");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"ApplyKeyBindings failed: {ex}");
             }
         }
 
@@ -173,7 +173,7 @@ namespace MapMemo.Services
                     }
                     catch
                     {
-                        Plugin.Log?.Warn($"InputKeyController.UpdateAlphaButtonLabels: "
+                        if (Plugin.VerboseLogs) Plugin.Log?.Debug($"InputKeyController.UpdateAlphaButtonLabels: "
                             + $"failed to update button label for '{btn.text}'");
                     }
                 }
@@ -181,7 +181,7 @@ namespace MapMemo.Services
             }
             catch (Exception ex)
             {
-                Plugin.Log?.Warn($"InputKeyController.UpdateAlphaButtonLabels: {ex}");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"InputKeyController.UpdateAlphaButtonLabels: {ex}");
             }
         }
 
@@ -217,7 +217,7 @@ namespace MapMemo.Services
             }
             catch (Exception ex)
             {
-                Plugin.Log?.Warn($"InputKeyController.UpdateKanaModeButtonLabel: {ex}");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"InputKeyController.UpdateKanaModeButtonLabel: {ex}");
             }
         }
 
@@ -260,7 +260,7 @@ namespace MapMemo.Services
             }
             catch (Exception ex)
             {
-                Plugin.Log?.Warn($"InputKeyController.UpdateDakutenButtonLabel: {ex}");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"InputKeyController.UpdateDakutenButtonLabel: {ex}");
             }
         }
 

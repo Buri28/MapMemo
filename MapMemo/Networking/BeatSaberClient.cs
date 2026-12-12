@@ -29,17 +29,28 @@ namespace Mapmemo.Networking
 
             string url = BaseUrl + levelHash;
             // UnityEngine.Debug.Log("BeatSaverClient: Requesting URL: " + url);
-            UnityWebRequest www = UnityWebRequest.Get(url);
+            using var www = UnityWebRequest.Get(url);
+            www.timeout = 30;
             yield return www.SendWebRequest();
             // UnityEngine.Debug.Log("BeatSaverClient: Received response from URL: " + url);
             if (www.result == UnityWebRequest.Result.Success)
             {
                 string json = www.downloadHandler.text;
                 // UnityEngine.Debug.Log("BeatSaverClient: Received response from URL: " + json);
-                BeatSaverMap map = JsonConvert.DeserializeObject<BeatSaverMap>(json);
-                if (map == null)
+                BeatSaverMap map;
+                try
+                {
+                    map = JsonConvert.DeserializeObject<BeatSaverMap>(json);
+                }
+                catch (JsonException)
                 {
                     onError?.Invoke("Failed to parse BeatSaver map data.");
+                    yield break;
+                }
+                // 中身の無い結果（id・stats が null）は失敗として扱う。保存するとその曲のペンの更新と編集画面が止まるため
+                if (map == null || string.IsNullOrEmpty(map.id) || map.stats == null)
+                {
+                    onError?.Invoke("BeatSaver returned no map data.");
                     yield break;
                 }
                 onSuccess?.Invoke(map, url);

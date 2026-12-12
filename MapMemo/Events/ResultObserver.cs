@@ -131,11 +131,18 @@ namespace MapMemo.Events
             // ここでマップ詳細画面に戻る直前の処理を行う
             if (Plugin.VerboseLogs) Plugin.Log.Info("Returning to menu from results screen.");
             // FieldAccessorを使ってprivateな変数 _levelCompletionResults を取得
-            var results = FieldAccessor<ResultsViewController, LevelCompletionResults>.Get(
-                ref controller, "_levelCompletionResults");
+            // async void の例外は記録されずに消えるため、ここで受け止める
+            try
+            {
+                var results = FieldAccessor<ResultsViewController, LevelCompletionResults>.Get(
+                    ref controller, "_levelCompletionResults");
 
-            await MemoService.Instance.HandleResultTransition(_transitionSetupData, results);
-
+                await MemoService.Instance.HandleResultTransition(_transitionSetupData, results);
+            }
+            catch (Exception ex)
+            {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"ResultObserver.OnBackToDetail failed: {ex}");
+            }
         }
         /// <summary>
         /// リザルト画面から再挑戦ボタンが押された時の処理。
@@ -144,10 +151,17 @@ namespace MapMemo.Events
         {
             // 再挑戦が選ばれた場合の処理
             if (Plugin.VerboseLogs) Plugin.Log.Info("Restart button pressed on results screen.");
-            var results = FieldAccessor<ResultsViewController, LevelCompletionResults>.Get(
-                            ref controller, "_levelCompletionResults");
+            try
+            {
+                var results = FieldAccessor<ResultsViewController, LevelCompletionResults>.Get(
+                                ref controller, "_levelCompletionResults");
 
-            await MemoService.Instance.HandleResultTransition(_transitionSetupData, results);
+                await MemoService.Instance.HandleResultTransition(_transitionSetupData, results);
+            }
+            catch (Exception ex)
+            {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"ResultObserver.OnRestartPressed failed: {ex}");
+            }
         }
     }
 }

@@ -18,6 +18,9 @@
 
   <!-- Beat Saber本体/依存MODへの参照。HintPathは環境に合わせて調整してください。 -->
   <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <!-- Beat Saber MainDLL -->
     <Reference  Include="Main">
       <HintPath>$(BeatSaberManagedPath)\Main.dll</HintPath>
@@ -90,17 +93,13 @@
       <SpecificVersion>False</SpecificVersion>
     </Reference>
 
-    <!-- SiraUtil / BSML / BS Utils（BepInEx/Plugins などの配置に応じて修正） -->
+    <!-- SiraUtil / BSML（BepInEx/Plugins などの配置に応じて修正） -->
     <Reference Include="SiraUtil">
       <HintPath>$(BeatSaberPluginsPath)\SiraUtil.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="BSML">
       <HintPath>$(BeatSaberPluginsPath)\BSML.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="BS_Utils">
-      <HintPath>$(BeatSaberPluginsPath)\BS_Utils.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="GameplayCore">
@@ -153,6 +152,53 @@
   <ItemGroup>
     <PackageReference Include="System.ValueTuple" Version="4.6.1" />
   </ItemGroup>
+
+  <UsingTask TaskName="MapMemoWriteManifest" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+      <GameVersion ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var text = System.IO.File.ReadAllText(Source);
+        var pattern = new System.Text.RegularExpressions.Regex(@"""gameVersion""[ \t\r\n]*:[ \t\r\n]*""[^""]*""");
+        if (!pattern.IsMatch(text))
+        {
+            Log.LogError("manifest.json has no gameVersion to replace.");
+            return false;
+        }
+        var updated = pattern.Replace(text, "\"gameVersion\": \"" + GameVersion + "\"", 1);
+        var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Destination));
+        System.IO.Directory.CreateDirectory(dir);
+        if (!System.IO.File.Exists(Destination) || System.IO.File.ReadAllText(Destination) != updated)
+            System.IO.File.WriteAllText(Destination, updated, new System.Text.UTF8Encoding(false));
+]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!--
+    manifest.json の gameVersion を、参照しているゲームの版（BeatSaberVersion.txt）に合わせて埋め込む。
+    1.40.8 固定のままだと、ほかの版で BSIPA が「developed for game version 1.40.8」の警告を出すため。
+    元の manifest.json は変えず、obj に書き出したものを埋め込む。
+  -->
+  <Target Name="MapMemoManifestGameVersion" BeforeTargets="BeforeBuild" Condition="Exists('$(BeatSaberPath)\BeatSaberVersion.txt')">
+    <ReadLinesFromFile File="$(BeatSaberPath)\BeatSaberVersion.txt">
+      <Output TaskParameter="Lines" PropertyName="MapMemoGameVersionRaw" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <MapMemoGameVersion>$(MapMemoGameVersionRaw.Split('_')[0].Trim())</MapMemoGameVersion>
+    </PropertyGroup>
+    <!-- 説明文に ' ; % などがあっても壊れないよう、MSBuild の文字列を通さずにタスクで書き出す -->
+    <MapMemoWriteManifest Source="$(MSBuildProjectDirectory)\manifest.json" Destination="$(IntermediateOutputPath)manifest.json" GameVersion="$(MapMemoGameVersion)" />
+    <ItemGroup>
+      <EmbeddedResource Remove="manifest.json" />
+      <EmbeddedResource Include="$(IntermediateOutputPath)manifest.json">
+        <LogicalName>MapMemo.manifest.json</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+    <Message Importance="high" Text="Embedded manifest gameVersion = '$(MapMemoGameVersion)'" />
+  </Target>
 
   <Target Name="EchoBeatSaberPaths" BeforeTargets="Build">
     <Message Importance="high" Text="BeatSaberPath = '$(BeatSaberPath)'" />

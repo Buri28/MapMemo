@@ -14,6 +14,9 @@ namespace MapMemo.Installers
     /// </summary>
     public class MenuInstaller : Installer
     {
+        private static GameObject root;
+        private static MapMemoSettingsController settingsController;
+
         /// <summary>
         /// Zenject コンテナへのバインディングを登録します。
         /// </summary>
@@ -26,25 +29,27 @@ namespace MapMemo.Installers
             MemoPanelController.Instance = null;
             MemoEditModalController.Instance = null;
 
-            var go = new GameObject("MapMemoSettingsViewInstaller");
-            go.SetActive(true);
-            Object.DontDestroyOnLoad(go); // シーン遷移で消えないようにする
+            // 設定の OK でメニューを作り直すたびに GameObject を増やさないよう、最初の 1 回だけ作って使い回す
+            if (root == null)
+            {
+                root = new GameObject("MapMemoSettingsViewInstaller");
+                root.SetActive(true);
+                Object.DontDestroyOnLoad(root); // シーン遷移で消えないようにする
 
-            // マネージャコンポーネントのバインディング
-            go.AddComponent<InputHistoryManager>();
-            go.AddComponent<DictionaryManager>();
-            go.AddComponent<InputKeyManager>();
-            go.AddComponent<MemoSettingsManager>();
-            go.AddComponent<BeatSaverManager>();
+                // マネージャコンポーネントのバインディング
+                root.AddComponent<InputHistoryManager>();
+                root.AddComponent<DictionaryManager>();
+                root.AddComponent<InputKeyManager>();
+                root.AddComponent<MemoSettingsManager>();
+                root.AddComponent<BeatSaverManager>();
+                // UI ヘルパーコンポーネントのバインディング
+                root.AddComponent<UIHelper>();
+                settingsController = Container.InstantiateComponent<MapMemoSettingsController>(root);
+            }
 
             // イベントオブザーバーのバインディング
             Container.BindInterfacesAndSelfTo<ResultObserver>().AsSingle();
-            // UI ヘルパーコンポーネントのバインディング
-            go.AddComponent<UIHelper>();
-
-            // 設定画面コントローラーのバインディング
-            var settingsController =
-                Container.InstantiateComponent<MapMemoSettingsController>(go);
+            // 設定画面コントローラーのバインディング（作り直しても同じものを使う）
             Container.BindInterfacesAndSelfTo<MapMemoSettingsController>()
                 .FromInstance(settingsController)
                 .AsSingle();

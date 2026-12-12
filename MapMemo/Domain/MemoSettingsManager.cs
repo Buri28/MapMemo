@@ -1,4 +1,5 @@
 using Newtonsoft.Json;
+using System;
 using System.IO;
 using UnityEngine;
 using Mapmemo.Models;
@@ -87,6 +88,89 @@ namespace MapMemo.Domain
             set { settingsEntity.BeatSaverAccessMode = value; Save(); }
         }
 
+        internal event Action DescriptionTranslationSettingsChanged;
+
+        private void NotifyDescriptionTranslationSettingsChanged()
+        {
+            OllamaDescription.Instance.Reset();
+            var handlers = DescriptionTranslationSettingsChanged;
+            if (handlers == null) return;
+            // 1 つの画面で失敗しても、ほかの画面の表示更新は続ける
+            foreach (Action handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler();
+                }
+                catch (Exception ex)
+                {
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"Translation settings handler failed: {ex}");
+                }
+            }
+        }
+
+        internal bool AutoTranslateDescription
+        {
+            get => settingsEntity.AutoTranslateDescription;
+            set
+            {
+                if (settingsEntity.AutoTranslateDescription == value) return;
+                settingsEntity.AutoTranslateDescription = value;
+                Save();
+                DescriptionTranslation.ResetFailures();
+                NotifyDescriptionTranslationSettingsChanged();
+            }
+        }
+
+        internal bool UseTinyHonyakuRouter => settingsEntity.TinyHonyakuRouterSelected;
+        internal bool UseOllama => !UseTinyHonyakuRouter && settingsEntity.UseOllama;
+
+        internal string DescriptionTranslationEngine
+        {
+            get => UseTinyHonyakuRouter ? TinyHonyakuRouterDescription.Engine : UseOllama ? "Ollama" : "MTranServer";
+            set
+            {
+                if (DescriptionTranslationEngine == value) return;
+                settingsEntity.UseTinyHonyakuRouter = value == TinyHonyakuRouterDescription.Engine;
+                settingsEntity.UseOllama = value == "Ollama";
+                Save();
+                DescriptionTranslation.ResetFailures();
+                NotifyDescriptionTranslationSettingsChanged();
+            }
+        }
+
+        internal string OllamaSource
+        {
+            get => DescriptionTranslationLanguages.IsSupported(settingsEntity.OllamaSource)
+                ? settingsEntity.OllamaSource : "en";
+            set
+            {
+                if (!DescriptionTranslationLanguages.IsSupported(value) || OllamaSource == value) return;
+                settingsEntity.OllamaSource = value;
+                Save();
+                NotifyDescriptionTranslationSettingsChanged();
+            }
+        }
+
+        internal string DescriptionTranslationTarget
+        {
+            get => DescriptionTranslationLanguages.IsSupported(settingsEntity.DescriptionTranslationTarget)
+                ? settingsEntity.DescriptionTranslationTarget
+                : DescriptionTranslationLanguages.SystemDefault;
+            set
+            {
+                if (!DescriptionTranslationLanguages.IsSupported(value) ||
+                    settingsEntity.DescriptionTranslationTarget == value) return;
+
+                var previous = DescriptionTranslationTarget;
+                settingsEntity.DescriptionTranslationTarget = value;
+                Save();
+                if (previous == value) return;
+                DescriptionTranslation.ResetFailures();
+                NotifyDescriptionTranslationSettingsChanged();
+            }
+        }
+
         /// <summary>
         /// イベント表示を有効にするかどうかを取得または設定します。設定時は保存も行います。
         /// </summary>
@@ -135,26 +219,72 @@ namespace MapMemo.Domain
 
         /// <summary>
         /// 設定ファイルを読み込み、インスタンスを返します。
+        /// 壊れたファイル（途中で切れた・手で編集して書き間違えた）は .bak に退避し、既定値で続けます。
+        /// 読み込みの例外で Awake が止まると、設定が null のまま MOD のほぼ全部が動かなくなるためです。
         /// </summary>
         private MemoSettingEntity Load()
         {
-            if (File.Exists(SettingsPath))
+            MemoSettingEntity entity = null;
+            try
             {
-                var json = File.ReadAllText(SettingsPath);
-                return JsonConvert.DeserializeObject<MemoSettingEntity>(json) ?? new MemoSettingEntity();
+                if (File.Exists(SettingsPath))
+                {
+                    var json = File.ReadAllText(SettingsPath);
+                    entity = JsonConvert.DeserializeObject<MemoSettingEntity>(json);
+                    if (entity == null && !string.IsNullOrWhiteSpace(json))
+                        throw new JsonSerializationException("The settings file does not contain an object.");
+                }
             }
-            return new MemoSettingEntity();
+            catch (Exception ex) when (ex is JsonException || ex is ArgumentException || ex is InvalidCastException)
+            {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"Settings file is unreadable, using defaults: {ex.Message}");
+                SafeFile.MoveAsideCorrupted(SettingsPath);
+                entity = null;
+            }
+            catch (Exception ex)
+            {
+                // 読めない理由がファイルの中身ではない（ロックなど）ときは、ファイルを残したまま既定値で続ける
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"Settings file could not be read, using defaults: {ex}");
+                entity = null;
+            }
+            entity = entity ?? new MemoSettingEntity();
+            Normalize(entity);
+            return entity;
         }
 
         /// <summary>
-        /// 設定をファイルに保存します。
+        /// 範囲外や未知の値を既定値に戻します（手で編集した設定ファイルでも画面が壊れないようにするため）。
+        /// </summary>
+        private static void Normalize(MemoSettingEntity entity)
+        {
+            var defaults = new MemoSettingEntity();
+            if (entity.BeatSaverAccessMode != "Manual" && entity.BeatSaverAccessMode != "Semi-Auto" &&
+                entity.BeatSaverAccessMode != "Auto")
+                entity.BeatSaverAccessMode = defaults.BeatSaverAccessMode;
+            // 設定画面のスライダーと同じ範囲に収める
+            if (entity.HistoryMaxCount < 0 || entity.HistoryMaxCount > 5000)
+                entity.HistoryMaxCount = defaults.HistoryMaxCount;
+            if (entity.HistoryShowCount < 0 || entity.HistoryShowCount > 10)
+                entity.HistoryShowCount = defaults.HistoryShowCount;
+            if (entity.CoverHoverMaxChars < 1)
+                entity.CoverHoverMaxChars = defaults.CoverHoverMaxChars;
+        }
+
+        /// <summary>
+        /// 設定をファイルに保存します。一時ファイルに書いてから置き換えるので、途中で落ちても壊れたファイルは残りません。
         /// </summary>
         private void Save()
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
-            var json = JsonConvert.SerializeObject(settingsEntity, Formatting.Indented);
-            File.WriteAllText(SettingsPath, json);
-            if (Plugin.VerboseLogs) Plugin.Log?.Info("Settings saved.");
+            try
+            {
+                var json = JsonConvert.SerializeObject(settingsEntity, Formatting.Indented);
+                SafeFile.WriteAllText(SettingsPath, json);
+                if (Plugin.VerboseLogs) Plugin.Log?.Info("Settings saved.");
+            }
+            catch (Exception ex)
+            {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"Settings could not be saved: {ex}");
+            }
         }
     }
 }

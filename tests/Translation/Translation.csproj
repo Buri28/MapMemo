@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../MapMemo/Models/MemoSettingEntity.cs" Link="MemoSettingEntity.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <Compile Include="../../MapMemo/Networking/OllamaClient.cs" Link="OllamaClient.cs" />
+    <Compile Include="../../MapMemo/Networking/MTranClient.cs" Link="MTranClient.cs" />
+    <Compile Include="../../MapMemo/Networking/TinyHonyakuRouterClient.cs" Link="TinyHonyakuRouterClient.cs" />
+    <Compile Include="../../MapMemo/Networking/TinyHonyakuRouterInstaller.cs" Link="TinyHonyakuRouterInstaller.cs" />
+    <Compile Include="../../MapMemo/Domain/DescriptionTranslation.cs" Link="DescriptionTranslation.cs" />
+    <Compile Include="../../MapMemo/Domain/DescriptionTranslationLanguages.cs" Link="DescriptionTranslationLanguages.cs" />
+    <Compile Include="../../MapMemo/Domain/OllamaDescription.cs" Link="OllamaDescription.cs" />
+    <Compile Include="../../MapMemo/Domain/TinyHonyakuRouterDescription.cs" Link="TinyHonyakuRouterDescription.cs" />
+    <Compile Include="../../MapMemo/UI/Common/TinyHonyakuRouterDownloadChoice.cs" Link="TinyHonyakuRouterDownloadChoice.cs" />
+  </ItemGroup>
+</Project>

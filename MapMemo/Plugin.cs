@@ -61,7 +61,7 @@ namespace MapMemo
             }
             catch (Exception e)
             {
-                Log.Error($"Harmony init error: {e}");
+                if (VerboseLogs) Log?.Debug($"Harmony init error: {e}");
             }
         }
 

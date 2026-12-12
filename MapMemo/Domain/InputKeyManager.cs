@@ -117,7 +117,7 @@ namespace MapMemo.Domain
                 {
                     if (stream == null)
                     {
-                        Plugin.Log?.Warn($"KeyManager: Embedded resource not found: {resourceName}");
+                        if (Plugin.VerboseLogs) Plugin.Log?.Debug($"KeyManager: Embedded resource not found: {resourceName}");
                         return;
                     }
 
@@ -132,7 +132,7 @@ namespace MapMemo.Domain
             }
             catch (Exception ex)
             {
-                Plugin.Log?.Error($"KeyManager: Failed to copy embedded resource: {ex}");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"KeyManager: Failed to copy embedded resource: {ex}");
             }
         }
         /// <summary>
@@ -146,7 +146,7 @@ namespace MapMemo.Domain
                 if (!File.Exists(bindingsFilePath))
                 {
                     Keys = new List<InputKeyEntry>();
-                    Plugin.Log?.Warn($"KeyManager: bindings file not found: {bindingsFilePath}");
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"KeyManager: bindings file not found: {bindingsFilePath}");
                     return;
                 }
 
@@ -166,7 +166,7 @@ namespace MapMemo.Domain
             }
             catch (Exception ex)
             {
-                Plugin.Log?.Error($"KeyManager: Failed to load key bindings: {ex}");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"KeyManager: Failed to load key bindings: {ex}");
                 // リカバリ試行: 既存ファイルが破損している可能性があるため、
                 // バックアップを作成し埋め込みリソースで置き換えて再試行します。
                 try
@@ -176,7 +176,7 @@ namespace MapMemo.Domain
                         var bak = bindingsFilePath + ".corrupt." +
                                     DateTime.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
                         File.Move(bindingsFilePath, bak);
-                        Plugin.Log?.Warn($"KeyManager: Backed up corrupted bindings file to {bak}");
+                        if (Plugin.VerboseLogs) Plugin.Log?.Debug($"KeyManager: Backed up corrupted bindings file to {bak}");
                         // Force-copy embedded resource to replace corrupted file
                         CopyEmbeddedIfMissing(forceOverwrite: true);
                         // Retry load
@@ -195,7 +195,7 @@ namespace MapMemo.Domain
                 }
                 catch (Exception rex)
                 {
-                    Plugin.Log?.Error($"KeyManager: Recovery attempt failed: {rex}");
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"KeyManager: Recovery attempt failed: {rex}");
                 }
 
                 Keys = new List<InputKeyEntry>();
@@ -250,7 +250,7 @@ namespace MapMemo.Domain
                     // 異常に大きな範囲はスキップします
                     if (end - start > MAX_EMOJI_PER_KEY)
                     {
-                        Plugin.Log?.Warn($"KeyManager: Skipping huge emoji range {start:X}-{end:X}");
+                        if (Plugin.VerboseLogs) Plugin.Log?.Debug($"KeyManager: Skipping huge emoji range {start:X}-{end:X}");
                         continue;
                     }
                     for (int cp = start; cp <= end; cp++)
@@ -334,7 +334,7 @@ namespace MapMemo.Domain
                 }
                 catch
                 {
-                    Plugin.Log?.Warn($"InputKeyController.UpdateAlphaButtonLabels: "
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"InputKeyController.UpdateAlphaButtonLabels: "
                         + $"failed to update KeyEntry label for "
                         + $"label '{keyEntry.label}'"
                         + $"@char '{keyEntry.@char}'"
@@ -366,7 +366,7 @@ namespace MapMemo.Domain
                 }
                 catch
                 {
-                    Plugin.Log?.Warn($"InputKeyController.UpdateKanaButtonLabels: "
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"InputKeyController.UpdateKanaButtonLabels: "
                         + $"failed to update KeyEntry label for "
                         + $"label '{keyEntry.label}'"
                         + $"@char '{keyEntry.@char}'"
@@ -396,7 +396,7 @@ namespace MapMemo.Domain
                 }
                 catch
                 {
-                    Plugin.Log?.Warn($"InputKeyController.UpdateDakutenButtonLabels: "
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"InputKeyController.UpdateDakutenButtonLabels: "
                         + $"failed to update KeyEntry label for "
                         + $"label '{keyEntry.label}'"
                         + $"@char '{keyEntry.@char}'"

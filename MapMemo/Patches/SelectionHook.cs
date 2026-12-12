@@ -2,6 +2,7 @@ using System.Threading.Tasks;
 using MapMemo.Domain;
 using MapMemo.Models;
 using MapMemo.Services;
+using MapMemo.UI.Edit;
 using MapMemo.UI.Menu;
 using UnityEngine;
 
@@ -20,6 +21,20 @@ namespace MapMemo.Patches
         public static async Task OnSongSelected(
             MonoBehaviour view, LevelContext levelContext)
         {
+            try
+            {
+                await OnSongSelectedCore(view, levelContext);
+            }
+            catch (System.Exception ex)
+            {
+                // 例外を呼び出し元（ゲーム本体の SetData）に返さず、デバッグ時だけ記録する
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"SelectionHook.OnSongSelected failed: {ex}");
+            }
+        }
+
+        private static async Task OnSongSelectedCore(
+            MonoBehaviour view, LevelContext levelContext)
+        {
             // viewはStandardLevelDetailViewを想定
             if (Plugin.VerboseLogs) Plugin.Log?.Info(
                     $"SelectionHook: OnSongSelected "
@@ -27,34 +42,37 @@ namespace MapMemo.Patches
                     + $"song='{levelContext.GetSongName()}' author='{levelContext.GetSongAuthor()}'"
                     + $" levelAuthor='{levelContext.GetLevelAuthor()}'");
             if (view == null) return;
+            if (MemoEditModalController.Instance != null)
+                MemoEditModalController.Instance.OnLevelSelected(levelContext);
             // インスタンス取得タイミングはUpdateBeatSaverDataAsyncより前
             var ctrl = MemoPanelController.GetInstance(view, levelContext);
-            if (MemoSettingsManager.Instance.BeatSaverAccessMode == "Auto")
+            var levelId = levelContext.GetLevelId();
+            // BeatSaver に無い曲（OST など）は問い合わせない
+            if (MemoSettingsManager.Instance.BeatSaverAccessMode == "Auto" && Utilities.BeatSaberUtils.IsCustomLevel(levelId))
             {
                 if (Plugin.VerboseLogs) Plugin.Log?.Info("SelectionHook: BeatSaverAccessMode is 'Auto', fetching BeatSaver data.");
                 // BeatSaverからデータを取得してMemoPanelを更新
-                var levelId = levelContext.GetLevelId();
                 var levelHash = Utilities.BeatSaberUtils.GetLevelHash(levelId);
-                // BeatSaverからデータを取得してMemoPanelを更新
                 MemoService.Instance.UpdateBeatSaverDataAsync(levelHash, map =>
                 {
-                    if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoEditModal.InitializeParameters: "
-                    + $"Using cached BeatSaver map info: id='{map.id}' for hash '{levelHash}'");
-                    var ctrl = MemoPanelController.GetInstance(view, levelContext);
-
-                    if (Plugin.VerboseLogs) Plugin.Log?.Info("SelectionHook: Refreshing MemoPanelController instance after fetching BeatSaver data.");
-                    ctrl.Refresh();
+                    if (Plugin.VerboseLogs) Plugin.Log?.Info($"SelectionHook: "
+                    + $"Using BeatSaver map info: id='{map.id}' for hash '{levelHash}'");
+                    if (ctrl != null && ctrl == MemoPanelController.Instance)
+                    {
+                        if (Plugin.VerboseLogs) Plugin.Log?.Info("SelectionHook: Refreshing MemoPanelController instance after fetching BeatSaver data.");
+                        ctrl.Refresh();
+                    }
                 },
                 error =>
                 {
-                    Plugin.Log?.Warn("Failed to fetch BeatSaver data: " + error);
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug("Failed to fetch BeatSaver data: " + error);
                 });
             }
             else
             {
-                if (Plugin.VerboseLogs) Plugin.Log?.Info("SelectionHook: BeatSaverAccessMode is not 'Auto', skipping BeatSaver data fetch.");
+                if (Plugin.VerboseLogs) Plugin.Log?.Info("SelectionHook: not fetching BeatSaver data.");
                 // ただちにMemoPanelを更新
-                await ctrl.Refresh();
+                if (ctrl != null) await ctrl.Refresh();
             }
         }
 

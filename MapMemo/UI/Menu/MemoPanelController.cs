@@ -66,6 +66,8 @@ namespace MapMemo.UI.Menu
         public string ResourceName => "MapMemo.Resources.MemoPanel.bsml";
         /// <summary> メモサービスのインスタンス。</summary>
         private MemoService memoService = MemoService.Instance;
+        private BeatSaverMap selectedBeatSaverMap;
+        private string requestedDescriptionHash;
 
         /// <summary>
         /// インスタンスが存在するかどうかを判定します。
@@ -78,9 +80,23 @@ namespace MapMemo.UI.Menu
         [UIAction("#post-parse")]
         private void OnPostParse()
         {
+            var settings = MemoSettingsManager.Instance;
+            settings.DescriptionTranslationSettingsChanged -= OnDescriptionTranslationSettingsChanged;
+            settings.DescriptionTranslationSettingsChanged += OnDescriptionTranslationSettingsChanged;
+            DescriptionTranslation.CurrentTranslationAvailable -= RefreshCoverDescription;
+            DescriptionTranslation.CurrentTranslationAvailable += RefreshCoverDescription;
             EnsurePenDecoration();
             EnsurePenDecorationHoverRelay();
             if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoPanelController: OnPostParse called");
+        }
+
+        protected override void OnDestroy()
+        {
+            var settings = MemoSettingsManager.Instance;
+            if (settings != null)
+                settings.DescriptionTranslationSettingsChanged -= OnDescriptionTranslationSettingsChanged;
+            DescriptionTranslation.CurrentTranslationAvailable -= RefreshCoverDescription;
+            base.OnDestroy();
         }
 
         /// <summary>
@@ -88,6 +104,8 @@ namespace MapMemo.UI.Menu
         /// </summary>
         private void LateUpdate()
         {
+            CheckCoverExpansionChanged();
+
             if (!IsPenDecorationEnabled())
             {
                 return;
@@ -148,6 +166,8 @@ namespace MapMemo.UI.Menu
                 // リソースのロード
                 MemoService.Instance.LoadResources();
             }
+            if (Instance.levelContext?.GetLevelId() != levelContext.GetLevelId())
+                Instance.requestedDescriptionHash = null;
             Instance.levelContext = levelContext;
             Instance.HostGameObject = view.gameObject;
             Instance.hostView = view;
@@ -193,7 +213,7 @@ namespace MapMemo.UI.Menu
         {
             if (go == null)
             {
-                Plugin.Log?.Warn("MemoPanel: GameObject is null, cannot set hover hint");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug("MemoPanel: GameObject is null, cannot set hover hint");
                 return;
             }
 
@@ -246,12 +266,12 @@ namespace MapMemo.UI.Menu
         {
             if (target == null)
             {
-                Plugin.Log?.Warn("MemoPanel: HoverHint target is null, cannot inject controller");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug("MemoPanel: HoverHint target is null, cannot inject controller");
                 return;
             }
             if (_hoverHintControllerField == null)
             {
-                Plugin.Log?.Warn("MemoPanel: HoverHintController field is null, cannot inject controller");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug("MemoPanel: HoverHintController field is null, cannot inject controller");
                 return;
             }
 
@@ -277,7 +297,7 @@ namespace MapMemo.UI.Menu
             }
             else
             {
-                Plugin.Log?.Warn("MemoPanel: HoverHintController not found, tooltip may not show");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug("MemoPanel: HoverHintController not found, tooltip may not show");
             }
         }
 
@@ -336,16 +356,7 @@ namespace MapMemo.UI.Menu
                     entryHighlight = GetEventHighlightColor(activeEventTheme, entryHighlight);
                 }
 
-                // カバー画像のホバーヒントを設定（BeatSaver 情報があれば説明文を、なければ空にする）
-                if (memoService.GetCoverHoverHint())
-                {
-                    SetCoverHoverHint(beatSaverMap);
-                }
-                else
-                {
-                    // 設定OFFのときは既存のヒントを無効化し raycastTarget も戻す
-                    ClearCoverHoverHint();
-                }
+                RefreshSelectedDescription(beatSaverMap);
 
                 var parentLayout = penText.transform.parent.GetComponent<HorizontalLayoutGroup>();
                 if (parentLayout != null)
@@ -412,9 +423,51 @@ namespace MapMemo.UI.Menu
             }
             catch (Exception ex)
             {
-                Plugin.Log?.Warn($"MemoPanel.Refresh: {ex}");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MemoPanel.Refresh: {ex}");
                 return Task.CompletedTask;
             }
+        }
+
+        private void OnDescriptionTranslationSettingsChanged()
+        {
+            if (this != Instance || levelContext == null) return;
+            if (!MemoSettingsManager.Instance.AutoTranslateDescription)
+                requestedDescriptionHash = null;
+            RefreshSelectedDescription(BeatSaverManager.Instance.TryGetCache(levelContext.GetLevelHash()));
+        }
+
+        private void RefreshSelectedDescription(BeatSaverMap map)
+        {
+            selectedBeatSaverMap = map;
+            DescriptionTranslation.SelectSource(map?.description);
+            RefreshCoverDescription();
+            if (MemoEditModalController.Instance != null)
+                MemoEditModalController.Instance.SyncBeatSaverData(levelContext, map);
+
+            var settings = MemoSettingsManager.Instance;
+            if (map != null || !settings.AutoTranslateDescription || settings.BeatSaverAccessMode != "Semi-Auto" ||
+                !Utilities.BeatSaberUtils.IsCustomLevel(levelContext.GetLevelId())) return;
+
+            var hash = levelContext.GetLevelHash();
+            if (requestedDescriptionHash == hash) return;
+            requestedDescriptionHash = hash;
+            memoService.UpdateBeatSaverDataAsync(hash, _ =>
+            {
+                if (this != null && this == Instance && levelContext.GetLevelHash() == hash)
+                    Refresh();
+            }, error =>
+            {
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"Could not fetch the BeatSaver description: {error}");
+            });
+        }
+
+        private void RefreshCoverDescription()
+        {
+            if (this != Instance || levelContext == null) return;
+            if (memoService.GetCoverHoverHint())
+                SetCoverHoverHint(selectedBeatSaverMap);
+            else
+                ClearCoverHoverHint();
         }
 
         /// <summary>
@@ -468,7 +521,7 @@ namespace MapMemo.UI.Menu
 
             var decorationLayout = decorationObject.GetComponent<LayoutElement>();
             decorationLayout.ignoreLayout = true;
-            SyncPenDecorationTransform();
+            SyncPenDecorationTransform(true);
 
             var penSiblingIndex = penText.transform.GetSiblingIndex();
             decorationObject.transform.SetSiblingIndex(Mathf.Max(0, penSiblingIndex));
@@ -546,7 +599,7 @@ namespace MapMemo.UI.Menu
                 return;
             }
 
-            SyncPenDecorationTransform();
+            SyncPenDecorationTransform(true);
             penDecorationMarker.text = $"<color=#{ColorUtility.ToHtmlStringRGB(color)}>{PenDecorationMarkerText}</color>";
             penDecorationMarker.color = Color.white;
             penDecorationMarker.raycastTarget = false;
@@ -556,7 +609,7 @@ namespace MapMemo.UI.Menu
         /// <summary>
         /// ペンアイコンの実描画位置を基準に、補助マーカーの RectTransform を同期します。
         /// </summary>
-        private void SyncPenDecorationTransform()
+        private void SyncPenDecorationTransform(bool force = false)
         {
             if (!IsPenDecorationEnabled() || penDecorationMarker == null || penText == null)
             {
@@ -564,6 +617,14 @@ namespace MapMemo.UI.Menu
             }
 
             var penRect = penText.rectTransform;
+            // 毎フレーム ForceMeshUpdate と位置の書き込みをしないよう、ペンの文字・位置・大きさが変わったときだけ合わせる
+            if (!force && penSyncValid && syncedPenText == penText.text && syncedPenStyle == penText.fontStyle &&
+                syncedPenFontSize == penText.fontSize && syncedPenPosition == penRect.anchoredPosition &&
+                syncedPenSize == penRect.rect.size)
+            {
+                return;
+            }
+
             var decorationRect = penDecorationMarker.rectTransform;
             penText.ForceMeshUpdate();
             var textBounds = penText.textBounds;
@@ -575,16 +636,36 @@ namespace MapMemo.UI.Menu
             decorationRect.anchoredPosition = penRect.anchoredPosition
                 + renderedCenter
                 + new Vector2(PenDecorationMarkerX, PenDecorationMarkerY);
+
+            syncedPenText = penText.text;
+            syncedPenStyle = penText.fontStyle;
+            syncedPenFontSize = penText.fontSize;
+            syncedPenPosition = penRect.anchoredPosition;
+            syncedPenSize = penRect.rect.size;
+            // 非表示の間は ForceMeshUpdate で位置が取れないので、表示されたときに合わせ直す
+            penSyncValid = penText.isActiveAndEnabled;
         }
+
+        private bool penSyncValid;
+        private string syncedPenText;
+        private FontStyles syncedPenStyle;
+        private float syncedPenFontSize;
+        private Vector2 syncedPenPosition;
+        private Vector2 syncedPenSize;
 
         /// <summary>
         /// Beat Saber 1.42 以降でのみ補助マーカーを有効にします。
         /// </summary>
         private static bool IsPenDecorationEnabled()
         {
-            return TryParseBeatSaberVersion(Application.version, out var currentVersion)
-                && currentVersion >= PenDecorationMinVersion;
+            // 毎フレーム呼ばれるので、版の判定（正規表現）は最初の 1 回だけ行う
+            if (!penDecorationEnabled.HasValue)
+                penDecorationEnabled = TryParseBeatSaberVersion(Application.version, out var currentVersion)
+                    && currentVersion >= PenDecorationMinVersion;
+            return penDecorationEnabled.Value;
         }
+
+        private static bool? penDecorationEnabled;
 
         /// <summary>
         /// 実行時のバージョン文字列から数値部分を抽出し、比較用の Version へ正規化します。
@@ -647,11 +728,15 @@ namespace MapMemo.UI.Menu
             var coverObject = FindCoverHoverTarget();
             if (coverObject == null)
             {
-                Plugin.Log?.Warn("MemoPanel: cover hover target not found, cannot clear hover hint");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug("MemoPanel: cover hover target not found, cannot clear hover hint");
                 return;
             }
 
-            // HoverHint コンポーネントが存在する場合のみ無効化・raycastTarget 復元を行う
+            // 説明文が空でヒントを付けなかった場合も、MapMemo が有効化した raycastTarget は戻す
+            RestoreRaycastTarget(coverObject);
+            if (coverObject.name == ExpandedCoverMarkerName)
+                coverObject.SetActive(false);
+
             var hover = coverObject.GetComponent<HMUI.HoverHint>();
             if (hover == null)
             {
@@ -662,13 +747,6 @@ namespace MapMemo.UI.Menu
             if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoPanel: Clearing cover hover hint");
             hover.text = "";
             hover.enabled = false;
-
-            var imageView = coverObject.GetComponent<ImageView>();
-            if (imageView != null)
-            {
-                if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoPanel: Disabling raycastTarget on ImageView '{coverObject.name}'");
-                imageView.raycastTarget = false;
-            }
         }
 
         /// <summary>
@@ -682,38 +760,81 @@ namespace MapMemo.UI.Menu
             var coverObject = FindCoverHoverTarget();
             if (coverObject == null)
             {
-                Plugin.Log?.Warn("MemoPanel: cover hover target not found");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug("MemoPanel: cover hover target not found");
                 return;
             }
 
-            EnsureHoverRaycastTarget(coverObject);
-            SetHoverHint(coverObject, MakeCoverTooltipText(beatSaverMap));
+            var relay = coverObject.GetComponent<CoverHoverRelay>();
+            if (relay == null)
+                relay = coverObject.AddComponent<CoverHoverRelay>();
 
-            // パッチ側にカバーの HoverHint を登録（パッチ適用対象の絞り込みに使用）
-            // ツールチップの大きさは結局制御できなかったためパッチは削除したが、念のため HoverHintController は登録しておく
-            // var coverHover = coverObject.GetComponent<HMUI.HoverHint>();
-            // MapMemo.Patches.HoverHintController_ShowHint_Patch.CoverHoverHint = coverHover;
+            var hover = coverObject.GetComponent<HoverHint>();
+            var previous = hover?.text;
+            var text = MakeCoverTooltipText(beatSaverMap);
+            var hasText = !string.IsNullOrWhiteSpace(text);
+            // 説明文が無いときはポインターを受けない（他の MOD のクリック判定を変えないため、元の値に戻す）
+            if (hasText)
+                EnsureHoverRaycastTarget(coverObject, relay);
+            else
+                RestoreRaycastTarget(coverObject);
+            SetHoverHint(coverObject, text);
+            // 広がったカバーの印は、説明文があるときだけ見せる
+            if (coverObject.name == ExpandedCoverMarkerName)
+                coverObject.SetActive(hasText);
+
+            if (relay.IsHovered && previous != text && !string.IsNullOrEmpty(text))
+            {
+                hover = coverObject.GetComponent<HoverHint>();
+                var controller = _hoverHintControllerField?.GetValue(hover) as HoverHintController;
+                controller?.ShowHint(hover);
+            }
+        }
+
+        private class CoverHoverRelay : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+        {
+            internal bool IsHovered { get; private set; }
+
+            // MapMemo がヒントのために有効化する前の raycastTarget（他の MOD がクリックに使っている場合に戻すため）
+            internal bool? OriginalRaycastTarget { get; set; }
+
+            public void OnPointerEnter(PointerEventData eventData) => IsHovered = true;
+
+            public void OnPointerExit(PointerEventData eventData) => IsHovered = false;
+
+            private void OnDisable() => IsHovered = false;
         }
 
         /// <summary>
-        /// カバー画像の <see cref="ImageView"/> / <see cref="Image"/> に対して
+        /// カバー画像の <see cref="ImageView"/>（または透明なホバー領域）に対して
         /// raycastTarget を有効化し、VR ポインターのヒット判定を受け取れるようにします。
         /// </summary>
         /// <param name="coverObject">対象の GameObject</param>
-        private static void EnsureHoverRaycastTarget(GameObject coverObject)
+        private static void EnsureHoverRaycastTarget(GameObject coverObject, CoverHoverRelay relay)
         {
+            if (coverObject == null) return;
             if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoPanel: Ensuring raycastTarget on cover object '{coverObject.name}'");
-            if (coverObject == null)
+            var graphic = coverObject.GetComponent<Graphic>();
+            if (graphic != null)
             {
-                Plugin.Log?.Warn("MemoPanel: coverObject is null, cannot ensure raycastTarget");
-                return;
+                if (!relay.OriginalRaycastTarget.HasValue)
+                    relay.OriginalRaycastTarget = graphic.raycastTarget;
+                if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoPanel: Enabling raycastTarget on '{coverObject.name}'");
+                graphic.raycastTarget = true;
             }
-            var imageView = coverObject.GetComponent<ImageView>();
-            if (imageView != null)
-            {
-                if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoPanel: Enabling raycastTarget on ImageView '{coverObject.name}'");
-                imageView.raycastTarget = true;
-            }
+        }
+
+        /// <summary>
+        /// MapMemo が有効化した raycastTarget を、有効化する前の値に戻します。
+        /// MapMemo が触っていない場合は何もしません。
+        /// </summary>
+        private static void RestoreRaycastTarget(GameObject coverObject)
+        {
+            var relay = coverObject.GetComponent<CoverHoverRelay>();
+            var graphic = coverObject.GetComponent<Graphic>();
+            if (relay == null || graphic == null || !relay.OriginalRaycastTarget.HasValue) return;
+            if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoPanel: Restoring raycastTarget on '{coverObject.name}' to {relay.OriginalRaycastTarget.Value}");
+            graphic.raycastTarget = relay.OriginalRaycastTarget.Value;
+            relay.OriginalRaycastTarget = null;
         }
 
         /// <summary>
@@ -731,7 +852,7 @@ namespace MapMemo.UI.Menu
                 if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoPanel: Found cover hover target by reflection: '{reflectedTarget.name}'");
                 return reflectedTarget;
             }
-            Plugin.Log?.Warn("MemoPanel: Reflection method failed, trying heuristic search");
+            if (Plugin.VerboseLogs) Plugin.Log?.Debug("MemoPanel: cover image not found by reflection");
             return null;
         }
 
@@ -765,7 +886,279 @@ namespace MapMemo.UI.Menu
                 if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoPanel: _songArtworkImageView field not found or null in _levelBar");
                 return null;
             }
+            var expanded = IsArtworkExpanded(artwork, levelBar);
+            watchedArtwork = artwork;
+            watchedLevelBar = levelBar;
+            watchedExpanded = expanded;
+            // 暗い下地はカバーの説明文の設定が ON のときだけ出す
+            UpdateContrastBackdrops(hostView, expanded && memoService.GetCoverHoverHint());
+            if (expanded)
+                return GetExpandedCoverMarker(artwork, levelBar, penText != null ? penText.font : null);
+            HideExpandedCoverMarker(levelBar);
             return artwork.gameObject;
+        }
+
+        // 最後に判定したカバー画像と、広がっていたかどうか（他の MOD が後から広げたことに気づくため）
+        private ImageView watchedArtwork;
+        private MonoBehaviour watchedLevelBar;
+        private bool? watchedExpanded;
+
+        /// <summary>
+        /// カバー画像が広がった・戻ったときに、説明文の反応範囲（カバー全体か左上の印か）を付け直します。
+        /// 詳細画面の表示直後は、ImageCoverExpander がカバーを広げる前に判定することがあるためです。
+        /// </summary>
+        private void CheckCoverExpansionChanged()
+        {
+            if (!watchedExpanded.HasValue || watchedArtwork == null || watchedLevelBar == null ||
+                !watchedArtwork.isActiveAndEnabled) return;
+            var expanded = IsArtworkExpanded(watchedArtwork, watchedLevelBar);
+            if (expanded == watchedExpanded.Value) return;
+            if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MemoPanel: cover expanded changed to {expanded}");
+            // 付け直しに失敗しても毎フレーム繰り返さないよう、先に覚える
+            watchedExpanded = expanded;
+            RefreshCoverDescription();
+        }
+
+        /// <summary>
+        /// 他の MOD（ImageCoverExpander など）がカバー画像を曲情報バーより大きく広げているかを判定します。
+        /// </summary>
+        private static bool IsArtworkExpanded(ImageView artwork, MonoBehaviour levelBar)
+        {
+            var barRect = ((RectTransform)levelBar.transform).rect;
+            return barRect.height > 0f && artwork.rectTransform.rect.height > barRect.height * 1.5f;
+        }
+
+        private const string ExpandedCoverMarkerName = "MapMemoCoverInfoMarker";
+        // 印の一辺（詳細画面の単位）。6 では縁が細く、明るいカバーで見えにくかった
+        private const float ExpandedCoverMarkerSize = 8f;
+        // 広がったカバーの角は丸いので、角から少し内側に置く
+        private const float ExpandedCoverMarkerInset = 1.5f;
+
+        /// <summary>
+        /// 広げられたカバー画像の左上の角に置く、説明文ツールチップ用の小さな印を用意して返します。
+        /// 広がった画像全体を反応させると、詳細画面のどこでも説明文が出て、長い説明文が画面の下に出て読めなくなるためです。
+        /// 印は曲情報バーの最後の子にして、バーの背景や曲名より手前に描き、ポインターも先に受け取ります。
+        /// </summary>
+        private static GameObject GetExpandedCoverMarker(ImageView artwork, MonoBehaviour levelBar, TMP_FontAsset font)
+        {
+            // 広がる前にカバー画像へ付けたヒントが残っていれば解除する（メインメニューを通らずに開いた場合など）
+            if (artwork.GetComponent<CoverHoverRelay>() != null)
+            {
+                var staleHover = artwork.GetComponent<HoverHint>();
+                if (staleHover != null)
+                {
+                    staleHover.text = "";
+                    staleHover.enabled = false;
+                }
+                // MapMemo が有効化する前の値に戻す（クリックに使う MOD の判定を変えないため）
+                RestoreRaycastTarget(artwork.gameObject);
+            }
+
+            var bar = (RectTransform)levelBar.transform;
+            var marker = bar.Find(ExpandedCoverMarkerName) as RectTransform;
+            if (marker == null)
+                marker = CreateExpandedCoverMarker(bar, font);
+
+            var follower = marker.GetComponent<CoverMarkerFollower>();
+            follower.Artwork = artwork.rectTransform;
+            marker.SetAsLastSibling();
+            follower.Sync();
+            return marker.gameObject;
+        }
+
+        /// <summary>
+        /// 印（暗い外枠・白い縁取りの暗い四角に「i」）を作ります。
+        /// 明るいカバーでは外枠と中の暗さ、暗いカバーでは白い縁取りで見分けられるようにします。
+        /// </summary>
+        private static RectTransform CreateExpandedCoverMarker(RectTransform bar, TMP_FontAsset font)
+        {
+            var marker = (RectTransform)new GameObject(ExpandedCoverMarkerName,
+                typeof(RectTransform), typeof(Touchable), typeof(CoverMarkerFollower), typeof(LayoutElement)).transform;
+            marker.SetParent(bar, false);
+            // 曲情報バーにレイアウトが付いていても、曲名などを押し出さないようにする
+            marker.GetComponent<LayoutElement>().ignoreLayout = true;
+            marker.anchorMin = marker.anchorMax = new Vector2(0.5f, 0.5f);
+            marker.pivot = new Vector2(0f, 1f);
+            marker.sizeDelta = new Vector2(ExpandedCoverMarkerSize, ExpandedCoverMarkerSize);
+            marker.GetComponent<Touchable>().raycastTarget = false; // ヒントを設定するときに有効化する
+
+            var sprite = FindUISprite("RoundRect10");
+            var material = FindUIMaterial("UINoGlow");
+            // 外側から 黒い外枠（0.8）・白い縁（1.0）・暗い中。明るいカバーでは外枠、暗いカバーでは白い縁で見分ける
+            AddMarkerImage(marker, "Outline", sprite, material, new Color(0f, 0f, 0f, 1f), -0.8f);
+            AddMarkerImage(marker, "Border", sprite, material, new Color(1f, 1f, 1f, 1f), 0f);
+            // 1 枚ではゲーム内で灰色に見えた（1.42.3 で確認）ため、2 枚重ねて暗くする
+            AddMarkerImage(marker, "Fill", sprite, material, new Color(0.04f, 0.05f, 0.08f, 1f), 1.0f);
+            AddMarkerImage(marker, "Fill2", sprite, material, new Color(0.04f, 0.05f, 0.08f, 1f), 1.0f);
+
+            var textObject = new GameObject("Text", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            var textRect = (RectTransform)textObject.transform;
+            textRect.SetParent(marker, false);
+            Stretch(textRect, 0f);
+            var text = textObject.GetComponent<TextMeshProUGUI>();
+            if (font != null) text.font = font;
+            text.text = "i";
+            text.fontSize = 6f;
+            text.fontStyle = FontStyles.Bold;
+            text.alignment = TextAlignmentOptions.Center;
+            text.enableWordWrapping = false;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            // 文字にも黒い縁取りを付け、明るいカバーの上でも「i」を読めるようにする
+            text.outlineWidth = 0.25f;
+            text.outlineColor = new Color32(0, 0, 0, 255);
+
+            marker.gameObject.SetActive(false);
+            return marker;
+        }
+
+        private static void AddMarkerImage(RectTransform parent, string name, Sprite sprite, Material material, Color color, float inset)
+        {
+            var imageObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(ImageView));
+            var rect = (RectTransform)imageObject.transform;
+            rect.SetParent(parent, false);
+            Stretch(rect, inset);
+            var image = imageObject.GetComponent<ImageView>();
+            if (sprite != null)
+            {
+                image.sprite = sprite;
+                image.type = Image.Type.Sliced;
+            }
+            if (material != null) image.material = material;
+            image.color = color;
+            image.raycastTarget = false;
+        }
+
+        private static void Stretch(RectTransform rect, float inset)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = new Vector2(inset, inset);
+            rect.offsetMax = new Vector2(-inset, -inset);
+        }
+
+        // 全スプライト・全マテリアルの走査は重いので、見つけたものを覚えておく（破棄されていたら探し直す）
+        private static readonly System.Collections.Generic.Dictionary<string, Sprite> uiSprites =
+            new System.Collections.Generic.Dictionary<string, Sprite>();
+        private static readonly System.Collections.Generic.Dictionary<string, Material> uiMaterials =
+            new System.Collections.Generic.Dictionary<string, Material>();
+
+        private static Sprite FindUISprite(string name)
+        {
+            if (uiSprites.TryGetValue(name, out var cached) && cached != null) return cached;
+            foreach (var sprite in Resources.FindObjectsOfTypeAll<Sprite>())
+                if (sprite != null && sprite.name == name) return uiSprites[name] = sprite;
+            return null;
+        }
+
+        private static Material FindUIMaterial(string name)
+        {
+            if (uiMaterials.TryGetValue(name, out var cached) && cached != null) return cached;
+            foreach (var material in Resources.FindObjectsOfTypeAll<Material>())
+                if (material != null && material.name == name) return uiMaterials[name] = material;
+            return null;
+        }
+
+        /// <summary>
+        /// 印を広がったカバー画像の左上の角へ追従させます。カバー画像の大きさを他の MOD が後から変えても位置がずれないようにします。
+        /// </summary>
+        private class CoverMarkerFollower : MonoBehaviour
+        {
+            internal RectTransform Artwork { get; set; }
+            private readonly Vector3[] corners = new Vector3[4];
+
+            private void LateUpdate() => Sync();
+
+            internal void Sync()
+            {
+                if (Artwork == null) return;
+                var marker = (RectTransform)transform;
+                var parent = marker.parent;
+                if (parent == null) return;
+                Artwork.GetWorldCorners(corners);
+                // corners[1] が左上
+                var topLeft = parent.InverseTransformPoint(corners[1]);
+                var position = new Vector3(topLeft.x + ExpandedCoverMarkerInset,
+                    topLeft.y - ExpandedCoverMarkerInset, 0f);
+                // 毎フレーム同じ値を書き込んで Canvas を作り直させないよう、動いたときだけ書く
+                if ((marker.localPosition - position).sqrMagnitude > 1e-6f)
+                    marker.localPosition = position;
+            }
+        }
+
+        private const string ContrastBackdropName = "MapMemoContrastBackdrop";
+
+        /// <summary>
+        /// カバー画像が広がっているときだけ、お気に入りと譜面情報（NPS・ノーツ数など）の後ろに薄い暗い下地を出します。
+        /// 明るいカバーの上では、これらの輪郭や文字が背景に溶けて読みにくくなるためです。
+        /// </summary>
+        private static void UpdateContrastBackdrops(MonoBehaviour detailView, bool expanded)
+        {
+            if (detailView == null) return;
+            foreach (var fieldName in new[] { "_favoriteToggle", "_levelParamsPanel" })
+            {
+                var field = detailView.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+                var target = field?.GetValue(detailView) as Component;
+                if (target == null || !(target.transform is RectTransform rect)) continue;
+
+                var backdrop = rect.Find(ContrastBackdropName);
+                if (backdrop == null)
+                {
+                    if (!expanded) continue;
+                    backdrop = CreateContrastBackdrop(rect, fieldName == "_favoriteToggle");
+                }
+                if (backdrop.gameObject.activeSelf != expanded)
+                    backdrop.gameObject.SetActive(expanded);
+            }
+        }
+
+        // お気に入りの下地の一辺。トグル全体（約 26×16）だと大きな箱に見えたため、ハートの周りだけにする
+        private const float FavoriteBackdropSize = 8f;
+
+        private static Transform CreateContrastBackdrop(RectTransform parent, bool aroundCenter)
+        {
+            var backdrop = new GameObject(ContrastBackdropName,
+                typeof(RectTransform), typeof(CanvasRenderer), typeof(ImageView), typeof(LayoutElement));
+            var rect = (RectTransform)backdrop.transform;
+            rect.SetParent(parent, false);
+            // 親のレイアウトに参加させず、親の中身より先（奥）に描く
+            backdrop.GetComponent<LayoutElement>().ignoreLayout = true;
+            rect.SetAsFirstSibling();
+            if (aroundCenter)
+            {
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.anchoredPosition = Vector2.zero;
+                rect.sizeDelta = new Vector2(FavoriteBackdropSize, FavoriteBackdropSize);
+            }
+            else
+            {
+                Stretch(rect, -1f);
+            }
+            var image = backdrop.GetComponent<ImageView>();
+            var sprite = FindUISprite("RoundRect10");
+            if (sprite != null)
+            {
+                image.sprite = sprite;
+                image.type = Image.Type.Sliced;
+            }
+            var material = FindUIMaterial("UINoGlow");
+            if (material != null) image.material = material;
+            // UI はリニア空間で重なるため、黒の α=0.75 でも白の上では 54% ほどの灰色にしかならなかった。
+            // α=0.9 で白の上が約 35% の暗さになり、譜面情報の灰色の文字が読める
+            image.color = new Color(0f, 0f, 0f, 0.9f);
+            image.raycastTarget = false;
+            return rect;
+        }
+
+        /// <summary>
+        /// 広がったカバー画像用の印を隠します（カバー画像が広がっていないときに使います）。
+        /// </summary>
+        private static void HideExpandedCoverMarker(MonoBehaviour levelBar)
+        {
+            var marker = levelBar != null ? levelBar.transform.Find(ExpandedCoverMarkerName) : null;
+            if (marker != null && marker.gameObject.activeSelf)
+                marker.gameObject.SetActive(false);
         }
 
         /// <summary>
@@ -1058,12 +1451,23 @@ namespace MapMemo.UI.Menu
 
             int maxChars = MemoService.Instance.GetCoverHoverMaxChars();
 
-            var text = beatSaverMap.description.Trim();
-            if (text.Length <= maxChars)
-                return text;
+            var text = (DescriptionTranslation.DisplayText(beatSaverMap.description) ?? "").Trim();
+            var info = new System.Globalization.StringInfo(text);
+            // maxChars を超える場合は切り詰めて … を付ける（サロゲートペアや結合文字の途中で切らないよう、文字の単位で数える）
+            if (info.LengthInTextElements > maxChars)
+                text = info.SubstringByTextElements(0, maxChars) + "…";
+            return NoParse(text);
+        }
 
-            // maxChars を超える場合は切り詰めて … を付ける
-            return text.Substring(0, maxChars) + "…";
+        /// <summary>
+        /// 説明文の中の &lt;color&gt; などをタグとして解釈させず、そのままの文字で表示するようにします。
+        /// </summary>
+        private static string NoParse(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            // 中に閉じタグがあると、そこから先がタグとして解釈されるため取り除く
+            text = Regex.Replace(text, "</?noparse>", "", RegexOptions.IgnoreCase);
+            return "<noparse>" + text + "</noparse>";
         }
     }
 }

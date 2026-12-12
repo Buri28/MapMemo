@@ -273,10 +273,8 @@ namespace MapMemo.Services
             string addSubText = StringUtils.RemoveLineBreaks(subText);
             if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoService.AddHistory2: "
                 + $"Adding history text='{addText}' subText='{(addSubText ?? "null")}'");
-            if (addText.Length < 2) return;
-
-            // 絵文字は1文字でも履歴に追加するが、絵文字以外の1文字は無視する
-            if (!IsOnlyEmoji(addText) && addText.Length < 2)
+            // 絵文字は1文字（★ のような 1 コードの絵文字も含む）でも履歴に追加するが、絵文字以外の1文字は無視する
+            if (addText.Length < 2 && !IsOnlyEmoji(addText))
             {
                 return;
             }
@@ -557,78 +555,88 @@ namespace MapMemo.Services
             StandardLevelScenesTransitionSetupDataSO transitionSetupData,
             LevelCompletionResults results)
         {
-            var levelId = transitionSetupData.beatmapLevel.levelID;
+            // BeatSaver の応答を待つ間に別の曲が始まると transitionSetupData の曲が変わるため、ここで曲を決めておく
+            var level = transitionSetupData?.beatmapLevel;
+            if (level == null) return;
+            var levelId = level.levelID;
             var levelHash = Utilities.BeatSaberUtils.GetLevelHash(levelId);
 
-
-            if (MemoSettingsManager.Instance.BeatSaverAccessMode == "Manual")
+            if (MemoSettingsManager.Instance.BeatSaverAccessMode == "Manual" || !BeatSaberUtils.IsCustomLevel(levelId))
             {
-                // マニュアルの場合、BeatSaverからのデータ取得をしない
-                if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoEditModal.InitializeParameters: "
-                + $"BeatSaverAccessMode is 'Manual', skipping BeatSaver data fetch.");
+                // マニュアルの場合と、BeatSaver に無い曲（OST など）は BeatSaver からデータを取得しない
+                if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoService.HandleResultTransition: "
+                    + $"skipping BeatSaver data fetch for '{levelId}'.");
                 // 空のメモを作成する場合はBSRコードなしで作成
-                await CreateEmptyMemoIfNeeded(transitionSetupData);
-
-                if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoService.HandleResultTransition: Refreshing MemoPanelController instance");
-                await MemoPanelController.Instance.Refresh();
+                await CreateEmptyMemoIfNeeded(level);
+                await RefreshMemoPanel();
+                return;
             }
-            else
+
+            // BeatSaverからデータを取得してMemoPanelを更新
+            UpdateBeatSaverDataAsync(levelHash, async map =>
             {
-                if (!BeatSaberUtils.IsCustomLevel(levelId))
+                try
                 {
-                    // カスタムレベルでない場合はBeatSaverからデータを取得しない
-                    if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoEditModal.InitializeParameters: "
-                    + $"Level ID '{levelId}' is not a custom level, skipping BeatSaver data fetch.");
-                    // 空のメモを作成する場合はBSRコードなしで作成
-                    await CreateEmptyMemoIfNeeded(transitionSetupData);
+                    if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoService.HandleResultTransition: "
+                        + $"Using BeatSaver map info: id='{map.id}' for hash '{levelHash}'");
+                    // 空のメモを作成する場合はBSRコード付きで作成
+                    await CreateEmptyMemoIfNeeded(level, map);
+                    await RefreshMemoPanel();
                 }
-                else
+                catch (Exception ex)
                 {
-                    // BeatSaverからデータを取得してMemoPanelを更新
-                    UpdateBeatSaverDataAsync(levelHash, async map =>
-                    {
-
-                        if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoEditModal.InitializeParameters: "
-                        + $"Using cached BeatSaver map info: id='{map.id}' for hash '{levelHash}'");
-                        // 空のメモを作成する場合はBSRコード付きで作成
-                        await CreateEmptyMemoIfNeeded(transitionSetupData, map);
-
-                        if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoService.UpdateBeatSaverDataAsync: Refreshing MemoPanelController instance");
-                        await MemoPanelController.Instance.Refresh();
-                    },
-                    error =>
-                    {
-                        Plugin.Log?.Warn("Failed to fetch BeatSaver data: " + error);
-                    });
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MemoService.HandleResultTransition failed: {ex}");
                 }
-            }
+            },
+            async error =>
+            {
+                try
+                {
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug("Failed to fetch BeatSaver data: " + error);
+                    // オフライン・404・タイムアウトでも、空のメモは BSR なしで作る
+                    await CreateEmptyMemoIfNeeded(level);
+                    await RefreshMemoPanel();
+                }
+                catch (Exception ex)
+                {
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MemoService.HandleResultTransition failed: {ex}");
+                }
+            });
+        }
+
+        /// <summary>
+        /// メモパネルがあれば表示を更新します（Online のロビーなど、パネルがまだ無いときは何もしません）。
+        /// </summary>
+        private static Task RefreshMemoPanel()
+        {
+            var panel = MemoPanelController.Instance;
+            if (panel == null) return Task.CompletedTask;
+            if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoService: Refreshing MemoPanelController instance");
+            return panel.Refresh();
         }
 
         /// <summary>
         /// 空のメモを自動作成する必要がある場合に作成します。
         /// </summary>
-        /// <param name="data">シーン遷移データ</param>
+        /// <param name="level">プレイした曲</param>
         /// <returns>空のメモを作成した場合は true、そうでなければ false</returns>
         private async Task<bool> CreateEmptyMemoIfNeeded(
-            StandardLevelScenesTransitionSetupDataSO data, BeatSaverMap beatSaverMap = null)
+            BeatmapLevel level, BeatSaverMap beatSaverMap = null)
         {
             // 空のメモを自動作成する設定が有効な場合にのみ処理を行う
             if (!IsAutoCreateEmptyMemo()) return false;
             if (Plugin.VerboseLogs) Plugin.Log.Info("AutoCreateEmptyMemo is enabled.");
 
+            var levelContext = new LevelContext(level);
+            if (!levelContext.IsValid()) return false;
             // 自動的に空のメモを作成する
-            MemoEntry existingMemo = LoadMemo(new LevelContext(data.beatmapLevel));
-            // 既にメモが存在する場合は何もしない
-            if (existingMemo != null) return false;
-            var levelId = data.beatmapLevel.levelID;
-            var levelHash = Utilities.BeatSaberUtils.GetLevelHash(levelId);
+            MemoEntry existingMemo = MemoRepository.Load(levelContext, out var unreadable);
+            // 既にメモが存在する場合と、読めないファイルが残っている場合は何もしない（上書きして消さないため）
+            if (existingMemo != null || unreadable) return false;
             if (Plugin.VerboseLogs) Plugin.Log.Info($"ResultListener: "
-                + $"Auto-creating empty memo for level ID: {levelId}, Hash: {levelHash}");
+                + $"Auto-creating empty memo for level ID: {level.levelID}, Hash: {levelContext.GetLevelHash()}");
 
-            await SaveMemoAsync(new LevelContext(data.beatmapLevel), "", beatSaverMap?.id, true);
-
-            if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoService.CreateEmptyMemoIfNeeded: Refreshing MemoPanelController instance");
-            await MemoPanelController.Instance.Refresh();
+            await SaveMemoAsync(levelContext, "", beatSaverMap?.id, true);
             return true;
         }
 
@@ -637,10 +645,11 @@ namespace MapMemo.Services
         /// </summary>
         /// <param name="hash">レベルのハッシュ値</param>
         /// <param name="onSuccess">成功時のコールバック</param>
+        /// <param name="force">直前の失敗を覚えていても問い合わせるか（GET LATEST など）</param>
         public void UpdateBeatSaverDataAsync(
-            string hash, Action<BeatSaverMap> onSuccess, Action<string> onError)
+            string hash, Action<BeatSaverMap> onSuccess, Action<string> onError, bool force = false)
         {
-            BeatSaverManager.Instance.TryRequestAsync(hash, onSuccess, onError);
+            BeatSaverManager.Instance.TryRequestAsync(hash, onSuccess, onError, force);
         }
 
 

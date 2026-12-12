@@ -75,6 +75,35 @@
                         options="beatsaverAccessModeOptions"
                         on-change="on-beatsaver-access-mode-changed"
                         apply-on-change='true' />
+        <dropdown-list-setting text="Translation Engine" value="translationEngine"
+                               options="translationEngineOptions" apply-on-change="true" />
+        <button id="tinyhonyakurouter-setup-button" text="Install TinyHonyakuRouter" on-click="tinyhonyakurouter-setup" />
+        <text id="tinyhonyakurouter-setup-status" text="" font-size="3" word-wrapping="true" />
+        <modal id="thr-confirm" size-delta-x="120" size-delta-y="78" move-to-center="true">
+          <vertical spacing="1" pad="2" child-control-height="true">
+            <text id="thr-heading" text="Download a translation model" align="Center" font-size="4" />
+            <text id="thr-intro" align="Center" font-size="2.8" word-wrapping="true" pref-width="112" />
+            <horizontal spacing="2">
+              <button id="thr-prev" text="&lt;" on-click="thr-prev" pref-width="8" />
+              <text id="thr-choice" align="Center" font-size="3.2" pref-width="84" />
+              <button id="thr-next" text="&gt;" on-click="thr-next" pref-width="8" />
+            </horizontal>
+            <text id="thr-details" align="Left" font-size="2.4" word-wrapping="true" pref-width="112" />
+            <text id="thr-note" align="Center" font-size="2.4" color="#BBBBBB" word-wrapping="true" pref-width="112" />
+            <horizontal spacing="3">
+              <button text="Cancel" on-click="thr-cancel" />
+              <button id="thr-confirm-button" text="Download" on-click="thr-download" />
+            </horizontal>
+          </vertical>
+        </modal>
+        <dropdown-list-setting text="Ollama Source Language" value="ollamaSource"
+                               options="descriptionTranslationTargetOptions" apply-on-change="true" />
+        <dropdown-list-setting
+                        id="description-translation-target"
+                        text="Translation Language"
+                        value="descriptionTranslationTarget"
+                        options="descriptionTranslationTargetOptions"
+                        apply-on-change="true" />
         <!-- ヒストリーの最大件数 -->
         <horizontal spacing='1' pad='0' pad-top='1'>
             <text text="[History]" color="#00FFFF"/>

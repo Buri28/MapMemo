@@ -171,7 +171,7 @@ namespace MapMemo.UI.Common
 
             if (hex.Length != 6)
             {
-                Debug.LogWarning("Hex color must be 6 characters long.");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug("Hex color must be 6 characters long.");
                 return Color.magenta; // エラー時の目立つ色
             }
 

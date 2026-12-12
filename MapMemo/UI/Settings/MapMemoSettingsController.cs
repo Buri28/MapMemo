@@ -1,9 +1,11 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using BeatSaberMarkupLanguage.Attributes;
 using BeatSaberMarkupLanguage.GameplaySetup;
+using MapMemo.Domain;
 using MapMemo.Services;
 using MapMemo.UI.Common;
 using MapMemo.UI.Menu;
@@ -23,6 +25,259 @@ namespace MapMemo.UI.Settings
 
         [UIValue("beatsaverAccessModeOptions")]
         public List<object> BeatSaverAccessModeOptions = new List<object> { "Manual", "Semi-Auto", "Auto" };
+
+        [UIValue("translationEngineOptions")]
+        private readonly List<object> translationEngineOptions =
+            new List<object> { TinyHonyakuRouterDescription.Engine, "MTranServer", "Ollama" };
+
+        [UIComponent("tinyhonyakurouter-setup-button")]
+        private UnityEngine.UI.Button tinyHonyakuRouterSetupButton = null;
+
+        private string TinyHonyakuRouterSetupLabel => tinyHonyakuRouterReady ? "Check TinyHonyakuRouter model" : Mapmemo.Networking.TinyHonyakuRouterClient.SetupLabel;
+        private bool tinyHonyakuRouterReady;
+
+        private IEnumerator RefreshTinyHonyakuRouterLabel()
+        {
+            var task = Mapmemo.Networking.TinyHonyakuRouterClient.Ready();
+            while (!task.IsCompleted) yield return null;
+            tinyHonyakuRouterReady = task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && task.Result;
+            if (tinyHonyakuRouterSetupButton != null) tinyHonyakuRouterSetupButton.GetComponentInChildren<TextMeshProUGUI>(true).text = TinyHonyakuRouterSetupLabel;
+        }
+
+        [UIAction("tinyhonyakurouter-setup")]
+        private void OpenTinyHonyakuRouterSetup()
+        {
+            if (settingUp) return;
+            if (TinyHonyakuRouterDescription.Instance.Downloading || TinyHonyakuRouterDescription.Instance.Installing)
+            {
+                tinyHonyakuRouterSetupStatus.text = TinyHonyakuRouterDescription.Instance.Status ?? "";
+                return;
+            }
+            StartCoroutine(RunTinyHonyakuRouterSetup());
+        }
+
+        // True while the Check / Install button runs (pressing it again does nothing).
+        private bool settingUp;
+
+        // Unity stops the coroutine without running its finally when the tab is hidden.
+        private void OnDisable() => settingUp = false;
+
+        [UIComponent("tinyhonyakurouter-setup-status")]
+        private TextMeshProUGUI tinyHonyakuRouterSetupStatus = null;
+
+        private IEnumerator RunTinyHonyakuRouterSetup()
+        {
+            settingUp = true;
+            try
+            {
+                yield return CheckTinyHonyakuRouter();
+            }
+            finally { settingUp = false; }
+        }
+
+        private IEnumerator CheckTinyHonyakuRouter()
+        {
+            var tinyHonyakuRouter = TinyHonyakuRouterDescription.Instance;
+            tinyHonyakuRouterSetupStatus.text = "Checking TinyHonyakuRouter…";
+            yield return RefreshTinyHonyakuRouterLabel();
+            if (!tinyHonyakuRouterReady)
+            {
+                // Start it, or find the release and ask here in the game. Wait for a translation that is still failing.
+                while (tinyHonyakuRouter.Busy) yield return null;
+                tinyHonyakuRouter.OpenSetup();
+                tinyHonyakuRouterSetupStatus.text = Mapmemo.Networking.TinyHonyakuRouterInstaller.Installed
+                    ? "Starting TinyHonyakuRouter…" : "Checking the TinyHonyakuRouter release…";
+                while (tinyHonyakuRouter.Busy) yield return null;
+                if (tinyHonyakuRouter.NeedsInstall)
+                {
+                    tinyHonyakuRouterSetupStatus.text = "TinyHonyakuRouter is not installed. Review it and install.";
+                    ShowConfirm(() => routerChoice.SetInstall(tinyHonyakuRouter.Release), null);
+                    yield break;
+                }
+                yield return RefreshTinyHonyakuRouterLabel();
+                if (!tinyHonyakuRouterReady)
+                {
+                    tinyHonyakuRouterSetupStatus.text = tinyHonyakuRouter.Status ?? "Retry from Settings.";
+                    yield break;
+                }
+            }
+            // Models are chosen and downloaded here in the game (TinyHonyakuRouter shows no Windows dialog for MapMemo).
+            tinyHonyakuRouterSetupStatus.text = "Checking TinyHonyakuRouter models…";
+            var ready = tinyHonyakuRouter.HasModel();
+            while (!ready.IsCompleted) yield return null;
+            if (ready.IsFaulted || ready.IsCanceled)
+            {
+                tinyHonyakuRouterSetupStatus.text = ready.Exception?.GetBaseException().Message ?? "Retry from Settings.";
+                yield break;
+            }
+            if (ready.Result)
+            {
+                tinyHonyakuRouterSetupStatus.text = "TinyHonyakuRouter is ready.";
+                yield break;
+            }
+            var offers = tinyHonyakuRouter.CheckModels();
+            while (!offers.IsCompleted) yield return null;
+            if (offers.IsFaulted || offers.IsCanceled)
+            {
+                tinyHonyakuRouterSetupStatus.text = offers.Exception?.GetBaseException().Message ?? "Retry from Settings.";
+                yield break;
+            }
+            if (offers.Result.Count == 0)
+            {
+                tinyHonyakuRouterSetupStatus.text = "TinyHonyakuRouter has no model to download for this language. Choose an engine in TinyHonyakuRouter on Windows.";
+                yield break;
+            }
+            tinyHonyakuRouterSetupStatus.text = "No translation model is ready. Choose a model to download.";
+            ShowConfirm(() => routerChoice.Set(offers.Result),
+                "TinyHonyakuRouter has no model for the translation language. Choose a model to download.");
+        }
+
+        private void ShowConfirm(System.Action set, string modelIntro)
+        {
+            set();
+            routerIntro.text = routerChoice.IntroText(modelIntro);
+            routerNote.text = routerChoice.NoteText;
+            routerHeading.text = routerChoice.Heading;
+            routerConfirmButton.GetComponentInChildren<TextMeshProUGUI>(true).text = routerChoice.ConfirmLabel;
+            ShowRouterChoice();
+            routerConfirm.Show(true, true);
+        }
+
+        [UIComponent("thr-heading")] private TextMeshProUGUI routerHeading = null;
+        [UIComponent("thr-confirm-button")] private UnityEngine.UI.Button routerConfirmButton = null;
+
+        [UIComponent("thr-confirm")] private HMUI.ModalView routerConfirm = null;
+        [UIComponent("thr-intro")] private TextMeshProUGUI routerIntro = null;
+        [UIComponent("thr-choice")] private TextMeshProUGUI routerChoiceTitle = null;
+        [UIComponent("thr-details")] private TextMeshProUGUI routerDetails = null;
+        [UIComponent("thr-note")] private TextMeshProUGUI routerNote = null;
+        [UIComponent("thr-prev")] private UnityEngine.UI.Button routerPrevious = null;
+        [UIComponent("thr-next")] private UnityEngine.UI.Button routerNext = null;
+        private readonly TinyHonyakuRouterDownloadChoice routerChoice = new TinyHonyakuRouterDownloadChoice();
+
+        private void ShowRouterChoice()
+        {
+            foreach (var text in new[] { routerIntro, routerChoiceTitle, routerDetails, routerNote }) text.richText = false;
+            routerChoiceTitle.text = routerChoice.Title;
+            routerDetails.text = routerChoice.Details;
+            routerPrevious.interactable = routerChoice.Several;
+            routerNext.interactable = routerChoice.Several;
+            routerPrevious.gameObject.SetActive(!routerChoice.IsInstall);
+            routerNext.gameObject.SetActive(!routerChoice.IsInstall);
+        }
+
+        [UIAction("thr-prev")]
+        private void PreviousRouterModel()
+        {
+            routerChoice.Move(-1);
+            ShowRouterChoice();
+        }
+
+        [UIAction("thr-next")]
+        private void NextRouterModel()
+        {
+            routerChoice.Move(1);
+            ShowRouterChoice();
+        }
+
+        [UIAction("thr-cancel")]
+        private void CancelRouterDownload()
+        {
+            routerConfirm.Hide(true);
+            if (routerChoice.IsInstall)
+            {
+                TinyHonyakuRouterDescription.Instance.DeclineInstall();
+                tinyHonyakuRouterSetupStatus.text = "Install cancelled.";
+            }
+            else tinyHonyakuRouterSetupStatus.text = "Download cancelled.";
+        }
+
+        [UIAction("thr-download")]
+        private void StartRouterDownload()
+        {
+            routerConfirm.Hide(true);
+            var router = TinyHonyakuRouterDescription.Instance;
+            if (routerChoice.IsInstall)
+            {
+                if (!router.Install())
+                {
+                    tinyHonyakuRouterSetupStatus.text = "MapMemo is translating. Press the button again in a moment.";
+                    return;
+                }
+                StartCoroutine(FollowRouterInstall());
+                return;
+            }
+            if (!router.Download(routerChoice.Selected))
+            {
+                tinyHonyakuRouterSetupStatus.text = router.Downloading ? router.Status ?? ""
+                    : "MapMemo is translating. Press the button again in a moment.";
+                return;
+            }
+            StartCoroutine(FollowRouterDownload());
+        }
+
+        // Shows the install progress; after the install, checks the models as the button does.
+        private IEnumerator FollowRouterInstall()
+        {
+            var router = TinyHonyakuRouterDescription.Instance;
+            while (router.Installing)
+            {
+                if (tinyHonyakuRouterSetupStatus != null) tinyHonyakuRouterSetupStatus.text = router.Status ?? "";
+                yield return null;
+            }
+            yield return RefreshTinyHonyakuRouterLabel();
+            if (router.SetupResult != "ok")
+            {
+                if (tinyHonyakuRouterSetupStatus != null) tinyHonyakuRouterSetupStatus.text = router.SetupResult ?? "";
+                yield break;
+            }
+            // A warning about start at sign-in, if any, stays in the memo editor status.
+            if (!settingUp) StartCoroutine(RunTinyHonyakuRouterSetup());
+        }
+
+        // Shows the progress under the button (the memo editor shows it too).
+        private IEnumerator FollowRouterDownload()
+        {
+            var router = TinyHonyakuRouterDescription.Instance;
+            while (router.Downloading)
+            {
+                if (tinyHonyakuRouterSetupStatus != null) tinyHonyakuRouterSetupStatus.text = router.Status ?? "";
+                yield return null;
+            }
+            // The description may be translated right after the download; show how the download ended.
+            if (tinyHonyakuRouterSetupStatus != null)
+                tinyHonyakuRouterSetupStatus.text = router.DownloadResult == "ok"
+                    ? "The model has been downloaded. TinyHonyakuRouter is ready." : router.DownloadResult ?? "";
+        }
+
+        [UIValue("translationEngine")]
+        private string TranslationEngine
+        {
+            get => MemoSettingsManager.Instance.DescriptionTranslationEngine;
+            set => MemoSettingsManager.Instance.DescriptionTranslationEngine = value;
+        }
+
+        [UIValue("ollamaSource")]
+        private string OllamaSource
+        {
+            get => DescriptionTranslationLanguages.Options.First(
+                option => option.Code == MemoSettingsManager.Instance.OllamaSource).Name;
+            set => MemoSettingsManager.Instance.OllamaSource =
+                DescriptionTranslationLanguages.Options.FirstOrDefault(option => option.Name == value).Code;
+        }
+
+        [UIValue("descriptionTranslationTargetOptions")]
+        private readonly List<object> descriptionTranslationTargetOptions =
+            DescriptionTranslationLanguages.Options.Select(option => (object)option.Name).ToList();
+
+        [UIValue("descriptionTranslationTarget")]
+        private string DescriptionTranslationTarget
+        {
+            get => DescriptionTranslationLanguages.Options.First(
+                option => option.Code == MemoSettingsManager.Instance.DescriptionTranslationTarget).Name;
+            set => MemoSettingsManager.Instance.DescriptionTranslationTarget =
+                DescriptionTranslationLanguages.Options.FirstOrDefault(option => option.Name == value).Code;
+        }
 
         [UIValue("eventThemeOptions")]
         public List<object> EventThemeOptions = new List<object>
@@ -62,6 +317,7 @@ namespace MapMemo.UI.Settings
         private void OnPostParse()
         {
             ApplyEventDebugControlsVisibility();
+            StartCoroutine(RefreshTinyHonyakuRouterLabel());
         }
 
         /// <summary>
@@ -101,6 +357,15 @@ namespace MapMemo.UI.Settings
                 this,
                 MenuType.Solo | MenuType.Online);
             _tabAdded = true;
+        }
+
+        /// <summary>
+        /// メモパネルがあれば表示を更新します。曲を一度も選んでいないとき（Online のロビー、メニューの作り直し直後）はパネルが無いため何もしません。
+        /// </summary>
+        private static void RefreshMemoPanel()
+        {
+            var panel = MemoPanelController.Instance;
+            if (panel != null) panel.Refresh();
         }
 
         // 整数フォーマッタ
@@ -154,7 +419,7 @@ namespace MapMemo.UI.Settings
                 if (memoService.GetTooltipShowBsr() == value) return;
                 memoService.SaveTooltipShowBsr(value);
                 NotifyPropertyChanged();
-                MemoPanelController.Instance.Refresh();
+                RefreshMemoPanel();
             }
         }
         /// <summary>
@@ -170,7 +435,7 @@ namespace MapMemo.UI.Settings
                 if (memoService.GetTooltipShowRating() == value) return;
                 memoService.SaveTooltipShowRating(value);
                 NotifyPropertyChanged();
-                MemoPanelController.Instance.Refresh();
+                RefreshMemoPanel();
             }
         }
 
@@ -187,7 +452,7 @@ namespace MapMemo.UI.Settings
                 if (memoService.GetCoverHoverHint() == value) return;
                 memoService.SaveCoverHoverHint(value);
                 NotifyPropertyChanged();
-                MemoPanelController.Instance.Refresh();
+                RefreshMemoPanel();
             }
         }
 
@@ -250,7 +515,7 @@ namespace MapMemo.UI.Settings
                 if (memoService.GetEventModeEnabled() == value) return;
                 memoService.SaveEventModeEnabled(value);
                 NotifyPropertyChanged();
-                if (MemoPanelController.isInstance()) MemoPanelController.Instance.Refresh();
+                RefreshMemoPanel();
             }
         }
 
@@ -267,7 +532,7 @@ namespace MapMemo.UI.Settings
                 if (memoService.GetEventDebugOverrideEnabled() == value) return;
                 memoService.SaveEventDebugOverrideEnabled(value);
                 NotifyPropertyChanged();
-                if (MemoPanelController.isInstance()) MemoPanelController.Instance.Refresh();
+                RefreshMemoPanel();
             }
         }
 
@@ -284,7 +549,7 @@ namespace MapMemo.UI.Settings
                 if (memoService.GetEventTheme() == value) return;
                 memoService.SaveEventTheme(value);
                 NotifyPropertyChanged();
-                if (MemoPanelController.isInstance()) MemoPanelController.Instance.Refresh();
+                RefreshMemoPanel();
             }
         }
 

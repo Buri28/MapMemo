@@ -70,7 +70,7 @@ namespace MapMemo.Domain
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log?.Error($"DictionaryManager: Failed to load dictionary file: {ex}");
+                    if (Plugin.VerboseLogs) Plugin.Log?.Debug($"DictionaryManager: Failed to load dictionary file: {ex}");
                     dictionaryWords = new List<KeyValuePair<string, string>>();
                 }
                 loaded = true;
@@ -102,7 +102,7 @@ namespace MapMemo.Domain
                     }
                     else
                     {
-                        Plugin.Log?.Error($"DictionaryManager: Embedded resource not found: {resourceName}");
+                        if (Plugin.VerboseLogs) Plugin.Log?.Debug($"DictionaryManager: Embedded resource not found: {resourceName}");
                         return false;
                     }
                 }

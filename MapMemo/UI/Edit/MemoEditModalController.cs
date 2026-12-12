@@ -16,6 +16,7 @@ using MapMemo.Models;
 using MapMemo.Domain;
 using UnityEngine.UI;
 using Mapmemo.Models;
+using BeatSaberMarkupLanguage.Components.Settings;
 
 namespace MapMemo.UI.Edit
 {
@@ -43,6 +44,7 @@ namespace MapMemo.UI.Edit
         [UIComponent("bsrCode")] private TextMeshProUGUI bsrCodeText = null;
 
         [UIComponent("description")] private TextMeshProUGUI descriptionText = null;
+        [UIComponent("auto-translate-description")] private ToggleSetting autoTranslateDescriptionToggle = null;
         [UIComponent("lastPublishedAt")] private TextMeshProUGUI lastPublishedAtText = null;
         [UIComponent("levelAuthor")] private TextMeshProUGUI levelAuthorText = null;
         [UIComponent("score")] private TextMeshProUGUI scoreText = null;
@@ -63,6 +65,14 @@ namespace MapMemo.UI.Edit
 
         // BeatSaverマップ情報
         private BeatSaverMap beatSaverMap;
+        private bool selectionMatches = true;
+
+        [UIValue("autoTranslateDescription")]
+        private bool AutoTranslateDescription
+        {
+            get => MemoSettingsManager.Instance.AutoTranslateDescription;
+            set => MemoSettingsManager.Instance.AutoTranslateDescription = value;
+        }
 
         // メッセージ表示コンポーネント
         [UIComponent("message")]
@@ -119,7 +129,7 @@ namespace MapMemo.UI.Edit
             }
             catch (System.Exception ex)
             {
-                Plugin.Log?.Warn($"MemoEditModal.Show: ModalView.Show failed: {ex}; modal may not be visible");
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug($"MemoEditModal.Show: ModalView.Show failed: {ex}; modal may not be visible");
             }
         }
         /// <summary>
@@ -154,7 +164,7 @@ namespace MapMemo.UI.Edit
             }
             catch (Exception ex)
             {
-                MapMemo.Plugin.Log?.Warn($"MemoEditModal.RepositionModalToLeftHalf: exception {ex}");
+                if (Plugin.VerboseLogs) MapMemo.Plugin.Log?.Debug($"MemoEditModal.RepositionModalToLeftHalf: exception {ex}");
             }
         }
 
@@ -201,6 +211,9 @@ namespace MapMemo.UI.Edit
 
             // ボタンの見た目を整えるヘルパーを呼び出す
             keyHandler.InitializeAppearance();
+            MemoSettingsManager.Instance.DescriptionTranslationSettingsChanged += OnDescriptionTranslationSettingsChanged;
+            DescriptionTranslation.CurrentTranslationAvailable += RefreshDescriptionTranslation;
+            TinyHonyakuRouterDescription.Instance.ReviewRequested += ShowRouterDownload;
         }
 
         /// <summary>
@@ -216,6 +229,8 @@ namespace MapMemo.UI.Edit
             this.lastUpdated.text = existingMemoInfo != null ?
                 "Updated:" + this.memoService.FormatLocal(existingMemoInfo.updatedAt) : "";
             this.levelContext = levelContext;
+            selectionMatches = true;
+            if (autoTranslateDescriptionToggle != null) autoTranslateDescriptionToggle.ReceiveValue();
             // BeatSaver情報を表示
             if (bsrCodeText != null)
             {
@@ -245,6 +260,7 @@ namespace MapMemo.UI.Edit
                     {
                         memoService.UpdateBeatSaverDataAsync(hash, map =>
                         {
+                            if (this.levelContext != levelContext || !selectionMatches) return;
                             // リクエスト成功時：UIに反映
                             SetBeatSaverData(map);
                             if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoEditModal.InitializeParameters: "
@@ -253,15 +269,16 @@ namespace MapMemo.UI.Edit
 
                             if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoEditModal.InitializeParameters: Refreshing instance");
                             // 親パネルの更新
-                            MemoPanelController.Instance.Refresh();
+                            if (MemoPanelController.Instance != null) MemoPanelController.Instance.Refresh();
                         },
                         error =>
                         {
+                            if (this.levelContext != levelContext || !selectionMatches || this.beatSaverMap != null) return;
                             // エラー時：エラーメッセージを表示
                             bsrCodeText.text = "N/A";
                             descriptionText.text = "N/A";
                             UpdateDescriptionScrollView();
-                            Plugin.Log?.Warn("Failed to fetch BeatSaver data: " + error);
+                            if (Plugin.VerboseLogs) Plugin.Log?.Debug("Failed to fetch BeatSaver data: " + error);
                         });
                     }
                 }
@@ -285,7 +302,8 @@ namespace MapMemo.UI.Edit
         /// </summary>
         private void InitBeatSaverData()
         {
-            bsrCodeText.text = "BSR：";
+            beatSaverMap = null;
+            bsrCodeText.text = "BSR: ";
             if (MemoSettingsManager.Instance.BeatSaverAccessMode == "Manual")
             {
                 descriptionText.text = "Manual Mode: Press \"GET LATEST\" to fetch latest data.";
@@ -294,9 +312,9 @@ namespace MapMemo.UI.Edit
             {
                 descriptionText.text = "Loading...";
             }
-            lastPublishedAtText.text = "Published date：";
-            levelAuthorText.text = "Mappers：";
-            scoreText.text = "Rating：";
+            lastPublishedAtText.text = "Published date: ";
+            levelAuthorText.text = "Mappers: ";
+            scoreText.text = "Rating: ";
             dataTimeStampText.text = "";
 
         }
@@ -307,6 +325,8 @@ namespace MapMemo.UI.Edit
         /// <param name="beatSaverMap"></param>
         private void SetBeatSaverData(Mapmemo.Models.BeatSaverMap beatSaverMap)
         {
+            // 中身の無い情報（id・stats が null）は表示しない（例外で編集画面が開かなくなるため）
+            if (!BeatSaverManager.IsUsable(beatSaverMap)) return;
             this.beatSaverMap = beatSaverMap;
             var score = beatSaverMap.stats.score.ToString("P2");
             var upVotes = beatSaverMap.stats.upvotes.ToString("N0");
@@ -318,15 +338,225 @@ namespace MapMemo.UI.Edit
             var iScore = beatSaverMap.stats.score;
             string gradientColor = UIHelper.Instance.GetMultiGradientColor((int)(iScore * 100));
 
-            bsrCodeText.text = "BSR：" + beatSaverMap.id;
+            bsrCodeText.text = "BSR: " + beatSaverMap.id;
             descriptionText.enableWordWrapping = true;
-            descriptionText.text = beatSaverMap.description;
-            lastPublishedAtText.text = $"<color={gradientColor}>Published date：{published}</color>";
-            levelAuthorText.text = $"<color={gradientColor}>Mappers：{mappers}</color>";
+            RefreshDescriptionTranslation();
+            lastPublishedAtText.text = $"<color={gradientColor}>Published date: {published}</color>";
+            levelAuthorText.text = $"<color={gradientColor}>Mappers: {mappers}</color>";
 
-            scoreText.text = $"<color={gradientColor}>Rating：{score} (<color=#00FF00>⬆{upVotes}</color> / <color=#FF0000>⬇{downVotes}</color>)</color>";
-            dataTimeStampText.text = $"({beatSaverMap.DataTimeStamp.ToLocalTime().ToString("yyyy-M  M-dd HH:mm:ss")})";
+            scoreText.text = $"<color={gradientColor}>Rating: {score} (<color=#00FF00>⬆{upVotes}</color> / <color=#FF0000>⬇{downVotes}</color>)</color>";
+            dataTimeStampText.text = $"({beatSaverMap.DataTimeStamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")})";
 
+        }
+
+        internal void OnLevelSelected(LevelContext selection)
+        {
+            if (levelContext == null || modal == null) return;
+
+            var matches = levelContext.GetLevelId() == selection.GetLevelId();
+            if (selectionMatches == matches) return;
+
+            selectionMatches = matches;
+            DismissDownloadConfirmation();
+            RefreshDescriptionTranslation();
+        }
+
+        internal void SyncBeatSaverData(LevelContext selection, BeatSaverMap map)
+        {
+            if (!selectionMatches || levelContext == null || map == null || beatSaverMap == map ||
+                levelContext.GetLevelId() != selection.GetLevelId()) return;
+            SetBeatSaverData(map);
+        }
+
+        [UIComponent("ollama-status-row")] private RectTransform ollamaStatusRow = null;
+        [UIComponent("ollama-status")] private TextMeshProUGUI ollamaStatus = null;
+        [UIComponent("ollama-review")] private UnityEngine.UI.Button ollamaReview = null;
+        [UIComponent("ollama-retry")] private UnityEngine.UI.Button ollamaRetry = null;
+        [UIComponent("ollama-download-details")] private TextMeshProUGUI ollamaDownloadDetails = null;
+        [UIComponent("ollama-confirm")] private ModalView ollamaConfirm = null;
+        private Action<bool> answerDownload;
+
+        [UIAction("ollama-review")]
+        private void ReviewModelDownload()
+        {
+            var settings = MemoSettingsManager.Instance;
+            if (!selectionMatches || !settings.AutoTranslateDescription) return;
+            var ollama = OllamaDescription.Instance;
+            if (settings.UseOllama && ollama.NeedsApproval)
+            {
+                ollamaDownloadDetails.text = Mapmemo.Networking.OllamaClient.DownloadDetails;
+                answerDownload = approved =>
+                {
+                    if (approved) ollama.Download();
+                    else ollama.Cancel();
+                };
+            }
+            else return;
+            ollamaDownloadDetails.richText = false;
+            ollamaConfirm.Show(true, false);
+        }
+
+        [UIAction("ollama-cancel")]
+        private void CancelModelDownload() => AnswerDownload(false);
+
+        [UIAction("ollama-download")]
+        private void DownloadModel() => AnswerDownload(true);
+
+        private void AnswerDownload(bool approved)
+        {
+            var answer = answerDownload;
+            DismissDownloadConfirmation();
+            if (selectionMatches && MemoSettingsManager.Instance.AutoTranslateDescription)
+                answer?.Invoke(approved);
+        }
+
+        [UIComponent("thr-confirm")] private ModalView routerConfirm = null;
+        [UIComponent("thr-intro")] private TextMeshProUGUI routerIntro = null;
+        [UIComponent("thr-choice")] private TextMeshProUGUI routerChoiceTitle = null;
+        [UIComponent("thr-details")] private TextMeshProUGUI routerDetails = null;
+        [UIComponent("thr-note")] private TextMeshProUGUI routerNote = null;
+        [UIComponent("thr-prev")] private UnityEngine.UI.Button routerPrevious = null;
+        [UIComponent("thr-next")] private UnityEngine.UI.Button routerNext = null;
+        [UIComponent("thr-heading")] private TextMeshProUGUI routerHeading = null;
+        [UIComponent("thr-confirm-button")] private UnityEngine.UI.Button routerConfirmButton = null;
+        private readonly TinyHonyakuRouterDownloadChoice routerChoice = new TinyHonyakuRouterDownloadChoice();
+        private bool routerConfirmShown;
+
+        // TinyHonyakuRouter could not translate (or is not installed): the user chooses here, in the game,
+        // a model to download or whether to install TinyHonyakuRouter.
+        private void ShowRouterDownload()
+        {
+            // Only while the memo editor is open (Settings shows its own dialog).
+            if (this != Instance || routerConfirm == null || !selectionMatches || modal == null || !modal.gameObject.activeInHierarchy) return;
+            var router = TinyHonyakuRouterDescription.Instance;
+            if (router.NeedsInstall) routerChoice.SetInstall(router.Release);
+            else if (router.MissingModel) routerChoice.Set(router.Offers);
+            else return;
+            DismissDownloadConfirmation();
+            routerIntro.text = routerChoice.IntroText(TinyHonyakuRouterDownloadChoice.Intro);
+            routerNote.text = routerChoice.NoteText;
+            routerHeading.text = routerChoice.Heading;
+            routerConfirmButton.GetComponentInChildren<TextMeshProUGUI>(true).text = routerChoice.ConfirmLabel;
+            ShowRouterChoice();
+            routerConfirmShown = true;
+            routerConfirm.Show(true, false);
+        }
+
+        private void ShowRouterChoice()
+        {
+            foreach (var text in new[] { routerIntro, routerChoiceTitle, routerDetails, routerNote }) text.richText = false;
+            routerChoiceTitle.text = routerChoice.Title;
+            routerDetails.text = routerChoice.Details;
+            routerPrevious.interactable = routerChoice.Several;
+            routerNext.interactable = routerChoice.Several;
+            routerPrevious.gameObject.SetActive(!routerChoice.IsInstall);
+            routerNext.gameObject.SetActive(!routerChoice.IsInstall);
+        }
+
+        [UIAction("thr-prev")]
+        private void PreviousRouterModel()
+        {
+            routerChoice.Move(-1);
+            ShowRouterChoice();
+        }
+
+        [UIAction("thr-next")]
+        private void NextRouterModel()
+        {
+            routerChoice.Move(1);
+            ShowRouterChoice();
+        }
+
+        [UIAction("thr-cancel")]
+        private void CancelRouterDownload()
+        {
+            var install = routerChoice.IsInstall;
+            DismissDownloadConfirmation();
+            if (install) TinyHonyakuRouterDescription.Instance.DeclineInstall();
+        }
+
+        [UIAction("thr-download")]
+        private void StartRouterDownload()
+        {
+            var install = routerChoice.IsInstall;
+            var offer = routerChoice.Selected;
+            DismissDownloadConfirmation();
+            if (!selectionMatches || !MemoSettingsManager.Instance.UseTinyHonyakuRouter) return;
+            if (install) TinyHonyakuRouterDescription.Instance.Install();
+            else TinyHonyakuRouterDescription.Instance.Download(offer);
+        }
+
+        [UIAction("ollama-retry")]
+        private void RetryTranslation()
+        {
+            if (MemoSettingsManager.Instance.UseTinyHonyakuRouter) TinyHonyakuRouterDescription.Instance.Retry();
+            else if (MemoSettingsManager.Instance.UseOllama) OllamaDescription.Instance.Retry();
+        }
+
+        private void RefreshDescriptionTranslation()
+        {
+            if (this != Instance || descriptionText == null || beatSaverMap == null) return;
+
+            var original = beatSaverMap.description;
+            if (ollamaStatusRow != null)
+            {
+                var settings = MemoSettingsManager.Instance;
+                    var ollama = OllamaDescription.Instance;
+                var tinyHonyakuRouter = TinyHonyakuRouterDescription.Instance;
+                var status = selectionMatches && settings.AutoTranslateDescription
+                    ? settings.UseTinyHonyakuRouter ? tinyHonyakuRouter.Status
+                    : settings.UseOllama ? ollama.Status : null
+                    : null;
+                ollamaStatusRow.gameObject.SetActive(!string.IsNullOrEmpty(status));
+                ollamaStatus.richText = false;
+                ollamaStatus.text = status ?? "";
+                ollamaReview.gameObject.SetActive(!settings.UseTinyHonyakuRouter &&
+                    ollama.NeedsApproval);
+                ollamaRetry.GetComponentInChildren<TMPro.TextMeshProUGUI>(true).text =
+                    settings.UseTinyHonyakuRouter && status == Mapmemo.Networking.TinyHonyakuRouterClient.NotRunning
+                    ? Mapmemo.Networking.TinyHonyakuRouterClient.SetupLabel
+                    : settings.UseTinyHonyakuRouter && tinyHonyakuRouter.Downloading ? "Stop Download"
+                    : settings.UseTinyHonyakuRouter && tinyHonyakuRouter.Installing ? "Stop Install"
+                    : settings.UseTinyHonyakuRouter && tinyHonyakuRouter.NeedsInstall ? "Install TinyHonyakuRouter"
+                    : settings.UseTinyHonyakuRouter && tinyHonyakuRouter.MissingModel ? "Download Model" : "Retry";
+                ollamaRetry.gameObject.SetActive(settings.UseTinyHonyakuRouter ? tinyHonyakuRouter.CanRetry
+                    : ollama.CanRetry);
+            }
+            var text = selectionMatches ? DescriptionTranslation.DisplayText(original) : original;
+            descriptionText.text = text ?? "";
+            UpdateDescriptionScrollView();
+        }
+
+        private void OnDescriptionTranslationSettingsChanged()
+        {
+            // ソフトリスタート後に残った古いモーダルは、破棄済みの部品に触らない
+            if (this != Instance) return;
+            DismissDownloadConfirmation();
+            if (autoTranslateDescriptionToggle != null)
+                autoTranslateDescriptionToggle.ReceiveValue();
+            RefreshDescriptionTranslation();
+        }
+
+        private void DismissDownloadConfirmation()
+        {
+            if (routerConfirmShown)
+            {
+                routerConfirmShown = false;
+                routerConfirm.Hide(true);
+            }
+            if (answerDownload == null) return;
+            answerDownload = null;
+            ollamaConfirm.Hide(true);
+        }
+
+        protected override void OnDestroy()
+        {
+            var settings = MemoSettingsManager.Instance;
+            if (settings != null)
+                settings.DescriptionTranslationSettingsChanged -= OnDescriptionTranslationSettingsChanged;
+            DescriptionTranslation.CurrentTranslationAvailable -= RefreshDescriptionTranslation;
+            TinyHonyakuRouterDescription.Instance.ReviewRequested -= ShowRouterDownload;
+            base.OnDestroy();
         }
 
         /// <summary>
@@ -436,11 +666,11 @@ namespace MapMemo.UI.Edit
                     message, "<color=#00FF00>Memo Saved.</color>");
                 if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoEditModal.OnSave: Refreshing instance");
                 // 親パネルを更新
-                await parentPanelLocal.Refresh();
+                if (parentPanelLocal != null) await parentPanelLocal.Refresh();
             }
             catch (System.Exception ex)
             {
-                MapMemo.Plugin.Log?.Error($"MemoEditModal.OnSave: exception {ex}");
+                if (Plugin.VerboseLogs) MapMemo.Plugin.Log?.Debug($"MemoEditModal.OnSave: exception {ex}");
             }
             finally
             {
@@ -455,6 +685,7 @@ namespace MapMemo.UI.Edit
         /// </summary>
         public void OnCancel()
         {
+            DismissDownloadConfirmation();
             if (modal != null)
             {
                 modal.Hide(true);
@@ -867,10 +1098,14 @@ namespace MapMemo.UI.Edit
         [UIAction("on-update-data")]
         private void OnUpdateData()
         {
-            var hash = levelContext.GetLevelHash();
+            var requestContext = levelContext;
+            if (requestContext == null) return;
+            var hash = requestContext.GetLevelHash();
 
+            // ユーザーが押したときは、直前の失敗を覚えていても問い合わせる
             memoService.UpdateBeatSaverDataAsync(hash, map =>
             {
+                if (levelContext != requestContext || !selectionMatches) return;
                 // リクエスト成功時：UIに反映
                 SetBeatSaverData(map);
                 if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoEditModal.InitializeParameters: "
@@ -879,14 +1114,16 @@ namespace MapMemo.UI.Edit
 
                 if (Plugin.VerboseLogs) Plugin.Log?.Info("MemoEditModal.OnUpdateData: Refreshing instance");
                 // 親パネルの更新
-                MemoPanelController.Instance.Refresh();
+                if (MemoPanelController.Instance != null) MemoPanelController.Instance.Refresh();
             },
             error =>
             {
+                // 表示中の情報があるときは、取得に失敗しても残しておく（BSR だけ N/A にしない）
+                if (levelContext != requestContext || !selectionMatches || beatSaverMap != null) return;
                 // エラー時：エラーメッセージを表示
                 bsrCodeText.text = "N/A";
-                Plugin.Log?.Warn("Failed to fetch BeatSaver data: " + error);
-            });
+                if (Plugin.VerboseLogs) Plugin.Log?.Debug("Failed to fetch BeatSaver data: " + error);
+            }, force: true);
         }
 
         /// <summary>
