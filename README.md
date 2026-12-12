@@ -82,7 +82,7 @@ Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動しま�
 | 評価の表示（Show Rating in Tooltip） | ツールチップにマップのRating(※)を表示します。(デフォルト値:有効) 【v1.1】 |
 | カバー画像に説明文を表示（Show description in cover hover hint） | カバー画像にカーソルを当てたときに、BeatSaverの説明文をツールチップで表示します。(デフォルト値:有効) |
 | 説明文の最大文字数（Cover Hint Max Chars） | カバー画像のツールチップに表示する説明文の最大文字数です。超えた分は「…」で省略します。20～500(デフォルト値:200) |
-| イベント表示（Enable Event Mode） | ハロウィン(10/31)・エイプリルフール(4/1)・クリスマス(12/24、12/25)・お正月(1/1～1/3)に、ペンのアイコンと色、ツールチップの文言をイベント用に変えます。(デフォルト値:有効) |
+| イベント表示（Enable Event Mode） | ハロウィン(10/31)・エイプリルフール(4/1)・クリスマス(12/24、12/25)・お正月(1/1～1/3)に ？？？ (デフォルト値:有効) |
 | 空のメモを自動作成（Auto Create Empty Memo After Play） | プレイ後に空のメモを作成します。BeatSaverの情報を取得できなかったとき(オフラインなど)は、BSRなしで作成します。(デフォルト値:無効) 【v1.1】 |
 | BeatSaverの取得タイミング（BeatSaver Access Mode） | 手動（Manual）は「GET LATEST」を押したときに取得します。<br>半自動（Semi-Auto、既定）は、手動更新・メモ編集画面の初回表示・プレイ終了時に取得します。自動翻訳がオンの場合は、情報が未取得のマップを選んだときにも取得します。<br>自動（Auto）は、手動更新・メモ編集画面の初回表示・プレイ終了・マップ選択時に取得します。 |
 | 翻訳エンジン（Translation Engine） | TinyHonyakuRouter、Ollama、MTranServerから選びます（既定はTinyHonyakuRouter）。 |
