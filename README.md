@@ -72,9 +72,9 @@ Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動しま�
 
   <sup>$\color{green}{\text{※メモ編集画面の入力候補には、辞書ファイルの候補より上に入力履歴の候補が新しい順に表示されます。}}$</sup>
 
-  <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/de0fb5a1-2890-4904-b891-b1a60e3f1dcc" />
+  <img width="50%" alt="Map Memo の設定画面に表示された Translation Engine と TinyHonyakuRouter の導入ボタン" src="./docs/images/v1.3/settings-translation-engine.png" />
 
-  <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/72113253-6ec6-47a9-a306-4226d604bd51" />
+  <img width="50%" alt="Map Memo の設定画面で Translation Language に Japanese を選んだ例" src="./docs/images/v1.3/settings-translation-language.png" />
 
 | 項目 | 説明 |
 | ------------ | -------------------------- |
