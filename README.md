@@ -6,7 +6,7 @@
 更新日時が表示されるため、メモを残した日時も確認できます。  
 設定が有効の場合、マップのBSRとRatingが表示されます。【v1.1】
 
-*※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。*
+<sup>$\color{green}{\text{※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。}}$</sup>
 
 <img width="50%" height="50%" alt="image" src="https://github.com/user-attachments/assets/9f549ec2-9286-4079-b6c4-b9a20e58211c" />
 
@@ -58,7 +58,7 @@ Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動しま�
     BeatSaverのマップ情報(説明文、パブリッシュ日、Rating)が表示されます。  
     「GET LATEST」ボタンを押すとBeatSaverから最新情報を取得します。\
     説明文は自動翻訳できます（既定はオフ）。詳しくは[譜面説明の翻訳](#譜面説明の翻訳)を参照してください。【v1.3】  
-     *※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。(設定画面のBeatSaver Access Modeを参照)*
+     <sup>$\color{green}{\text{※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。(設定画面のBeatSaver Access Modeを参照)}}$</sup>
     <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/9e0a38a0-7945-4e42-a541-5822f1548433" />
 
 - ImageCoverExpanderと一緒に使う場合【v1.3】  
@@ -70,7 +70,7 @@ Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動しま�
 表示や入力履歴を設定できます。\
 括弧内はゲーム内の設定名です。
 
-  *※メモ編集画面の入力候補には、辞書ファイルの候補より上に入力履歴の候補が新しい順に表示されます。*
+  <sup>$\color{green}{\text{※メモ編集画面の入力候補には、辞書ファイルの候補より上に入力履歴の候補が新しい順に表示されます。}}$</sup>
 
   <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/de0fb5a1-2890-4904-b891-b1a60e3f1dcc" />
 
@@ -91,7 +91,7 @@ Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動しま�
 | 入力候補に出す履歴の件数（History Show Count） | 入力候補に表示する件数を設定します。0～10(デフォルト値:3) |
 | 入力履歴を削除（CLEAR HISTORY） | 履歴ファイルを削除し、入力履歴をクリアします。 |
 
-*※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。*
+<sup>$\color{green}{\text{※BSRとRatingはBeatSaverから最後にデータ取得したときのものが表示されます。}}$</sup>
 
 ### メモファイル形式
 
@@ -120,10 +120,10 @@ bsrCode、beatSaverUrl、autoCreateEmptyMemoを追加しています。【v1.1�
    絵文字の範囲を文字コードで複数設定することで絵文字が入力候補に表示されます。
   - keyNo:1～64 (type:Emoji)  
      並び順:左上から右  
-     *※比較的新しい絵文字は使用できません。(ゲーム画面で?と表示されます)*
+     <sup>$\color{green}{\text{※比較的新しい絵文字は使用できません。(ゲーム画面で?と表示されます)}}$</sup>
   - デフォルトで表示される全絵文字一覧はこちら  
      [全絵文字リスト(v1.0.0)](https://github.com/Buri28/MapMemo/blob/v1.2.0/docs/all_emoji_list_v1.0.0.txt)  
-     *※ゲーム画面ではフォントが異なるため表示は異なります。*
+     <sup>$\color{green}{\text{※ゲーム画面ではフォントが異なるため表示は異なります。}}$</sup>
 
 ## 譜面説明の翻訳
 
