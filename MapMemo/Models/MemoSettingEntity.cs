@@ -26,6 +26,12 @@ namespace Mapmemo.Models
         public bool TooltipShowRating { get; set; } = true;
 
         /// <summary>
+        /// ペンアイコンのツールチップにリウェイト履歴を表示するかどうか
+        /// </summary>
+        /// <remarks>デフォルトは true。</remarks>
+        public bool ShowReweightHistory { get; set; } = true;
+
+        /// <summary>
         /// カバー画像のホバーヒントに説明文を表示するかどうか
         /// </summary>
         /// <remarks>デフォルトは true。</remarks>
@@ -35,6 +41,43 @@ namespace Mapmemo.Models
         /// カバー画像ホバーヒントに表示する最大文字数（合計）
         /// </summary>
         public int CoverHoverMaxChars { get; set; } = 200;
+
+        // 設定画面の increment-setting と同じ範囲。読み込み時もこの範囲に丸める
+        public const int MemoMaxLinesMin = 5, MemoMaxLinesMax = 30;
+        // ツールチップのメモは最大10行（1行は全角17文字なので、文字数は 17×10=170 まで）。
+        // 6行以上ではペンアイコンの下に置くと画面の下端で切れるので、HoverHintController_SetupAndShowHintPanel_Patch でアイコンの横へ移す
+        public const int TooltipMaxCharsMin = 20, TooltipMaxCharsMax = 170;
+        public const int TooltipMaxLinesMin = 3, TooltipMaxLinesMax = 10;
+
+        /// <summary>
+        /// メモに入力できる最大行数
+        /// </summary>
+        public int MemoMaxLines { get; set; } = 10;
+
+        /// <summary>
+        /// ペンアイコンのツールチップに表示するメモの最大文字数（全角換算）
+        /// </summary>
+        public int TooltipMaxChars { get; set; } = 85;
+
+        /// <summary>
+        /// ペンアイコンのツールチップに表示するメモの最大行数
+        /// </summary>
+        public int TooltipMaxLines { get; set; } = 5;
+
+        // ペンアイコンを動かせる範囲（初期位置からのずれ、設定画面のスライダーと同じ）。詳細パネルの少し外まで。
+        // 上へはこれ以上動かすとプレイリストの画像の裏に隠れ、右と下へは中央の画面（160 × 80）からはみ出す（1.39.1～1.44.1 の実画面で確認）
+        public const int PenOffsetXMin = -30, PenOffsetXMax = 50;
+        public const int PenOffsetYMin = -36, PenOffsetYMax = 16;
+
+        /// <summary>
+        /// ペンアイコンの初期位置からのずれ（右が正）
+        /// </summary>
+        public int PenOffsetX { get; set; } = 0;
+
+        /// <summary>
+        /// ペンアイコンの初期位置からのずれ（上が正）
+        /// </summary>
+        public int PenOffsetY { get; set; } = 0;
 
         /// <summary>
         /// 空のメモを自動作成するかどうか

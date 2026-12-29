@@ -56,6 +56,34 @@ static class Program
             MemoSettingsManager.Instance.AutoTranslateDescription = true;
             DescriptionTranslation.CurrentTranslationAvailable += () => Statuses.Add(service.Status);
             service.Select(Original);
+            if (mode == "tinyhonyakurouter-matrix")
+            {
+                if (args[2] == "ready")
+                {
+                    Until(() => service.Display(Original) == "Translated");
+                    return;
+                }
+                Until(() => service.MissingModel);
+                var selected = service.Offers[0];
+                Check(service.Download(selected), "approval");
+                if (args[2] == "stop")
+                {
+                    Until(() => service.Status?.Contains("50%") == true);
+                    service.StopDownload();
+                }
+                Until(() => !service.Busy);
+                if (args[2] == "ok")
+                {
+                    Until(() => service.Display(Original) == "Translated");
+                    Check(Statuses.Exists(s => s?.Contains("50%") == true), "progress");
+                }
+                else
+                {
+                    Check(service.MissingModel && service.Display(Original) == Original, "alternatives lost");
+                    Check(service.Status == args[2], service.Status);
+                }
+                return;
+            }
             if (mode == "tinyhonyakurouter-ready") Until(() => service.Display(Original) == "Translated");
             else if (mode == "tinyhonyakurouter-reset")
             {

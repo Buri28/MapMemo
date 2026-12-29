@@ -126,11 +126,12 @@ namespace Mapmemo.Networking
 
         internal Task<JObject> StopDownload() => Send(HttpMethod.Post, "/download/cancel");
 
-        // The source language is detected by TinyHonyakuRouter (source "auto"); no engine or model is sent,
-        // so the engine chosen in the TinyHonyakuRouter app is used.
-        internal async Task<string> Translate(string text, string target)
+        // A one-shot selection keeps the Router's desktop default unchanged.
+        internal async Task<string> Translate(string text, string target, string engine = null)
         {
-            using (var request = Request(HttpMethod.Post, new Uri(endpoint, "/translate"), new { source = "auto", target, text }))
+            object payload = new { source = "auto", target, text };
+            if (engine != null) payload = new { source = "auto", target, text, engine, model = "default" };
+            using (var request = Request(HttpMethod.Post, new Uri(endpoint, "/translate"), payload))
             {
                 HttpResponseMessage reply;
                 try
@@ -169,13 +170,15 @@ namespace Mapmemo.Networking
     internal sealed class TinyHonyakuRouterOffer
     {
         internal string Id, Engine, Model, Source, Size, Destination;
+        internal bool Background;
+        internal bool Setup => Id?.StartsWith("browser:") == true || Id?.StartsWith("libre:") == true;
 
         internal static List<TinyHonyakuRouterOffer> List(JToken downloads) =>
             (downloads as JArray)?.OfType<JObject>()
                 .Where(item => !string.IsNullOrEmpty((string)item["id"]))
                 .Select(item => new TinyHonyakuRouterOffer
                 {
-                    Id = (string)item["id"], Engine = (string)item["engine"], Model = (string)item["model"],
+                    Background = (bool?)item["background"] == true, Id = (string)item["id"], Engine = (string)item["engine"], Model = (string)item["model"],
                     Source = (string)item["source"], Size = (string)item["size"], Destination = (string)item["destination"]
                 }).ToList() ?? new List<TinyHonyakuRouterOffer>();
     }

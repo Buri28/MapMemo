@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 
 namespace Mapmemo.Models
@@ -24,6 +25,26 @@ namespace Mapmemo.Models
         public Stats stats;
 
         public DateTime DataTimeStamp { get; set; }
+
+        /// <summary>
+        /// ScoreSaber のランク譜面かどうか。以前のバージョンで保存したキャッシュには無い（null）。
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public bool? ranked { get; set; }
+
+        /// <summary>
+        /// 公開中のバージョン。以前のバージョンで保存したキャッシュには無い（null）。
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<MapVersion> versions { get; set; }
+    }
+    public class MapVersion
+    {
+        public string hash { get; set; }
+        /// <summary>
+        /// このバージョンのアップロード日時。
+        /// </summary>
+        public DateTime? createdAt { get; set; }
     }
     public class Stats
     {

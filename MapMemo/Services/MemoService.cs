@@ -177,6 +177,13 @@ namespace MapMemo.Services
             MemoSettingsManager.Instance.CoverHoverMaxChars = value;
         }
 
+        public int GetMemoMaxLines() => MemoSettingsManager.Instance.MemoMaxLines;
+        public void SaveMemoMaxLines(int value) => MemoSettingsManager.Instance.MemoMaxLines = value;
+        public int GetTooltipMaxChars() => MemoSettingsManager.Instance.TooltipMaxChars;
+        public void SaveTooltipMaxChars(int value) => MemoSettingsManager.Instance.TooltipMaxChars = value;
+        public int GetTooltipMaxLines() => MemoSettingsManager.Instance.TooltipMaxLines;
+        public void SaveTooltipMaxLines(int value) => MemoSettingsManager.Instance.TooltipMaxLines = value;
+
         /// <summary>
         /// 空のメモを自動作成するかどうかを取得または
         /// 設定します。
@@ -414,34 +421,7 @@ namespace MapMemo.Services
         }
 
         /// <summary>
-        /// 指定文字列の重み付き長さを返す（改行は無視）。
-        /// </summary>
-        // public double GetWeightedLength(string text)
-        // {
-        //     if (string.IsNullOrEmpty(text)) return 0.0;
-        //     var oneLine = text.Replace("\r", "").Replace("\n", "");
-        //     var indices = StringInfo.ParseCombiningCharacters(oneLine);
-        //     double length = 0.0;
-        //     for (int i = 0; i < indices.Length; i++)
-        //     {
-        //         int start = indices[i];
-        //         int end = (i + 1 < indices.Length) ? indices[i + 1] : oneLine.Length;
-        //         var elem = oneLine.Substring(start, end - start);
-
-        //         var weightedRate = GetWeightedRate(elem);
-        //         if (weightedRate == 1.0)
-        //         {
-        //             weightedRate = StringHelper.IsHalfWidthElement(elem) ? 0.5 : 1.0;
-        //         }
-
-        //         if (Plugin.VerboseLogs) Plugin.Log?.Info($"GetWeightedLength: elem='{elem}' weightedRate={weightedRate}");
-        //         length += weightedRate;
-        //     }
-        //     return length;
-        // }
-
-        /// <summary>
-        /// 指定文字列を重み付き長さでカットします。改行は無視。
+        /// 表示本文を重み付き長さで省略し、改行は長さに含めず保持します。
         /// </summary>
         ///  <param name="text">対象の文字列</param>
         /// <param name="maxLength">最大長さ（重み付き）</param>
@@ -449,43 +429,24 @@ namespace MapMemo.Services
         public (string, bool, double) GetWeightedCutString(string text, double maxLength)
         {
             if (string.IsNullOrEmpty(text)) return ("", true, 0);
-            var oneLine = text.Replace("\r", "").Replace("\n", "");
-            var indices = StringInfo.ParseCombiningCharacters(oneLine);
-            double length = 0.0;
-            int cutIndex = oneLine.Length;
+            return MemoRichText.Cut(text, maxLength, WeightOf);
+        }
 
-            for (int i = 0; i < indices.Length; i++)
-            {
-                int start = indices[i];
-                int end = (i + 1 < indices.Length) ? indices[i + 1] : oneLine.Length;
+        /// <summary>
+        /// 加重文字数と行数（折り返しを含む）の両方で切り詰めます。lastLine は最後の行で使った加重文字数です。
+        /// </summary>
+        public (string text, bool complete, double used, double lastLine) GetWeightedCutLines(
+            string text, double maxLength, int maxLines, double lineWidth)
+        {
+            if (string.IsNullOrEmpty(text)) return ("", true, 0, 0);
+            // 切ったときに付ける「…」が次の行へ折り返さないよう、最後の行に1文字分を残す
+            return MemoRichText.CutLines(text, maxLength, WeightOf, maxLines, lineWidth, true);
+        }
 
-                // 安全チェックを追加
-                if (start < 0 || start >= oneLine.Length || end > oneLine.Length || end < start)
-                {
-                    continue; // 無効な範囲はスキップ
-                }
-
-                var elem = oneLine.Substring(start, end - start);
-
-                var weightedRate = GetWeightedRate(elem);
-                if (weightedRate == 1.0)
-                {
-                    weightedRate = StringUtils.IsHalfWidthElement(elem) ? 0.5 : 1.0;
-                }
-
-                length += weightedRate;
-                if (length > maxLength)
-                {
-                    cutIndex = start;
-                    break;
-                }
-            }
-
-            // ここでcutIndexが範囲外にならないように修正
-            if (cutIndex < 0) cutIndex = 0;
-            if (cutIndex > oneLine.Length) cutIndex = oneLine.Length;
-
-            return (oneLine.Substring(0, cutIndex), cutIndex == oneLine.Length, length);
+        private static double WeightOf(string elem)
+        {
+            var rate = GetWeightedRate(elem);
+            return rate == 1 && StringUtils.IsHalfWidthElement(elem) ? 0.5 : rate;
         }
 
         private static double GetWeightedRate(string text)

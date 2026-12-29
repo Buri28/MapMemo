@@ -390,6 +390,48 @@
           </horizontal> -->
         </vertical >
       </tab>
+      <tab tags="keyboard-tabs" tab-name="Quick" child-align="TopCenter">
+        <vertical spacing="0.5" child-force-expand-height="false" align="TopCenter">
+          <horizontal spacing="0.5" child-align="MiddleCenter">
+            <button text="quick:Easy" pref-width="20" pref-height="7" />
+            <button text="quick:Normal" pref-width="20" pref-height="7" />
+            <button text="quick:Hard" pref-width="20" pref-height="7" />
+            <button text="quick:Expert" pref-width="20" pref-height="7" />
+            <button text="quick:Expert+" pref-width="20" pref-height="7" />
+          </horizontal>
+          <horizontal spacing="0.5" child-align="MiddleCenter">
+            <button text="quick:PPv2.9" pref-width="30" pref-height="7" />
+            <button text="quick:PPv3" pref-width="30" pref-height="7" />
+            <button text="quick:Reweight history" pref-width="34" pref-height="7" />
+          </horizontal>
+          <horizontal spacing="0.5" child-align="MiddleCenter">
+            <button text="quick:★" pref-width="12" pref-height="7" />
+            <button text="quick:☆" pref-width="12" pref-height="7" />
+            <button text="quick:⭐" pref-width="12" pref-height="7" />
+            <button text="quick:♥" pref-width="12" pref-height="7" />
+            <button text="quick:◆" pref-width="12" pref-height="7" />
+            <button text="quick:●" pref-width="12" pref-height="7" />
+            <button text="quick:◎" pref-width="12" pref-height="7" />
+            <button text="quick:○" pref-width="12" pref-height="7" />
+          </horizontal>
+          <horizontal spacing="0.5" child-align="MiddleCenter">
+            <button text="quick:△" pref-width="12" pref-height="7" />
+            <button text="quick:×" pref-width="12" pref-height="7" />
+            <button text="quick:✓" pref-width="12" pref-height="7" />
+            <button text="quick:↑" pref-width="12" pref-height="7" />
+            <button text="quick:↓" pref-width="12" pref-height="7" />
+            <button text="quick:→" pref-width="12" pref-height="7" />
+            <button text="quick:←" pref-width="12" pref-height="7" />
+            <button text="quick:⚠" pref-width="12" pref-height="7" />
+          </horizontal>
+          <horizontal spacing="0.5" child-align="MiddleCenter">
+            <button text="quick:Prev line" pref-width="25" pref-height="7" />
+            <button text="quick:Next line" pref-width="25" pref-height="7" />
+            <button text="quick:Back" pref-width="25" pref-height="7" />
+            <button text="quick:Enter" pref-width="25" pref-height="7" />
+          </horizontal>
+        </vertical>
+      </tab>
       <tab tags="keyboard-tabs" tab-name="🛈"  child-align='TopLeft'>
         <vertical spacing="1" pad-top="0" align="TopLeft" pref-width="108">
           <horizontal spacing="2" child-align="MiddleLeft" child-expand-width="false">

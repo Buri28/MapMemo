@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../MapMemo/Utilities/MemoRichText.cs" Link="MemoRichText.cs" />
+    <Compile Include="../../MapMemo/Utilities/MemoPresets.cs" Link="MemoPresets.cs" />
+    <Compile Include="../../MapMemo/Domain/ScoreSaberReweights.cs" Link="ScoreSaberReweights.cs" />
+  </ItemGroup>
+</Project>

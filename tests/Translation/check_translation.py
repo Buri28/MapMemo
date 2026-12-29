@@ -193,7 +193,7 @@ def run_driver(mode, server, port):
     if mode in {"tinyhonyakurouter-stop", "tinyhonyakurouter-stop-early"}:
         calls = paths(server)
         if mode == "tinyhonyakurouter-stop-early":
-            # The stop sent before the start is repeated after TinyHonyakuRouter started the download.
+            # An early stop is sent once the download has started.
             assert calls.index("/download") < len(calls) - 1 - calls[::-1].index("/download/cancel"), calls
         assert calls[0] == "/translate" and "/download" in calls and calls.count("/download/cancel") >= 1 and calls.count("/translate") == 1, calls
     for index, (path, body) in enumerate(server.calls):
@@ -215,8 +215,57 @@ def run_driver(mode, server, port):
     print(f"{mode}: OK")
 
 
+def model_matrix():
+    # A complete client round trip for every engine, without downloading multi-GB files.
+    class Matrix(Handler):
+        def do_GET(self):
+            assert self.path == "/download"
+            self.reply(state)
+
+        def do_POST(self):
+            assert self.headers.get(DOWNLOADS_HEADER) == "en"
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+            calls.append((self.path, body))
+            if self.path == "/translate":
+                if scenario == "ready" or state.get("state") == "ok":
+                    self.reply({"translation": "Translated"})
+                else:
+                    self.reply({"downloads": [offer, OFFERS[1]]}, 409)
+            elif self.path == "/download/cancel":
+                state.update(state="stopped", message="stop")
+                self.reply(state)
+            else:
+                state.update(state={"ok": "ok", "fail": "failed", "stop": "running"}[scenario], message=scenario)
+                self.reply(dict(state, state="running", percent=50), 202)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Matrix) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        for engine, key in [("builtin", "builtin"), ("ctranslate2", "opus-mt-en-ja"),
+                            ("mtran", "mtran:en_ja"), ("ollama", "ollama"),
+                            ("libretranslate", "libre:en:ja"), ("chrome", "browser:chrome:en:ja"),
+                            ("edge", "browser:edge:en:ja")]:
+            offer = dict(OFFERS[0], engine=engine, id=key, background=True)
+            for scenario in ("ready", "ok", "stop", "fail"):
+                calls, state = [], {"id": key}
+                subprocess.run(["dotnet", str(DLL), "tinyhonyakurouter-matrix",
+                                f"http://127.0.0.1:{server.server_port}", scenario], timeout=25, check=True)
+                expected = {"text": "Hello", "source": "auto", "target": "ja"}
+                assert calls[0] == ("/translate", expected)
+                if scenario != "ready":
+                    assert calls[1] == ("/download", {"id": key})
+                if scenario == "ok" and key.startswith(("libre:", "browser:")):
+                    expected.update(engine=engine, model="default")
+                if scenario in ("ready", "ok"):
+                    assert calls[-1] == ("/translate", expected)
+                else:
+                    assert sum(path == "/translate" for path, _ in calls) == 1
+            print(engine, "ready / approval + retry / cancelled / failed: OK")
+        server.shutdown()
+
+
 if __name__ == "__main__":
     subprocess.run(["dotnet", "build", str(HERE / "Translation.csproj"), "-v:q"], check=True)
+    model_matrix()
     for case in ("tinyhonyakurouter-ready", "tinyhonyakurouter-offline", "tinyhonyakurouter-missing", "tinyhonyakurouter-download",
                  "tinyhonyakurouter-stop", "tinyhonyakurouter-stop-early", "tinyhonyakurouter-reset", "installed", "cancel", "download", "failed", "shared", "offline", "mtran",
                  "settings-after-failure", "settings-before-failure"):

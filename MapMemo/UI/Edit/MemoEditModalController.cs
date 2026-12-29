@@ -3,6 +3,7 @@ using BeatSaberMarkupLanguage.Attributes;
 using BeatSaberMarkupLanguage.Components;
 using BeatSaberMarkupLanguage.ViewControllers;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using TMPro;
@@ -50,6 +51,126 @@ namespace MapMemo.UI.Edit
         [UIComponent("score")] private TextMeshProUGUI scoreText = null;
         // 確定済みテキスト
         private string confirmedText = "";
+        // Split only at line ends. The caret and pending underline are display-only.
+        private string followingText = "";
+
+        private void QuickInput(string key)
+        {
+            if (key == "Back") { OnCharBackspace(); return; }
+            if (key == "Enter") { OnCharEnter(); return; }
+            var before = confirmedText + pendingText;
+            if (key == "Prev line" || key == "Next line")
+            {
+                var full = before + followingText;
+                int pos = MemoPresets.LineEnd(full, before.Length, key == "Prev line");
+                confirmedText = full.Substring(0, pos);
+                followingText = full.Substring(pos);
+            }
+            else
+            {
+                var insert = key == V2Key || key == V3Key || key == ReweightsKey
+                    ? MemoPresets.OnNewLine(QuickBlock(key), before) : MemoPresets.Label(key);
+                if (insert.Length == 0) { RefreshQuickButtons(); return; }
+                if (OverLimit(before + insert + followingText)) return;
+                confirmedText = before + insert;
+            }
+            pendingText = "";
+            ClearSuggestions();
+            UpdateMemoText();
+            UpdateMemoScrollView();
+        }
+
+        private const string V2Key = "PPv2.9";
+        private const string V3Key = "PPv3";
+        private readonly RankedStars ranked = RankedStars.Shared;
+        private System.Threading.CancellationTokenSource request;
+        private System.Threading.Tasks.Task<string[]> pendingStars;
+        private string starHash, starMode;
+
+        private void StopStars()
+        {
+            request?.Cancel();
+            request?.Dispose();
+            request = null;
+            pendingStars = null;
+        }
+
+        private string RankedBlock(string key)
+        {
+            var hash = BeatSaberUtils.GetBeatSaverHash(levelContext.GetLevelId());
+            var mode = levelContext.SelectedMode()?.serializedName;
+            if (!selectionMatches || string.IsNullOrEmpty(hash) || string.IsNullOrEmpty(mode) || ReweightUpdater.InGameplay())
+            {
+                StopStars();
+                return "";
+            }
+            if (pendingStars == null || hash != starHash || mode != starMode ||
+                (pendingStars.IsCompleted && !ranked.IsFresh(hash, mode)))
+            {
+                StopStars();
+                starHash = hash;
+                starMode = mode;
+                request = new System.Threading.CancellationTokenSource();
+                var token = request.Token;
+                pendingStars = System.Threading.Tasks.Task.Run(() => ranked.Load(hash, mode, token), token);
+            }
+            return pendingStars.Status == System.Threading.Tasks.TaskStatus.RanToCompletion
+                ? pendingStars.Result[key == V2Key ? 0 : 1] : "";
+        }
+        private const string ReweightsKey = "Reweight history";
+        // 譜面によって内容が変わる Quick ボタン（入れる内容が無いときは無効にする）
+        private readonly Dictionary<string, Button> quickBlockButtons = new Dictionary<string, Button>();
+
+        private string QuickBlock(string key)
+        {
+            if (levelContext == null) return "";
+            return key == ReweightsKey ? HistoryBlock() : RankedBlock(key);
+        }
+
+        // 現在の★の取得が終わるまで空（ボタンは無効）。取得できなければ、保存済みの PPv2.9 のリウェイトだけになる
+        private string HistoryBlock()
+        {
+            RankedBlock(V3Key); // 未取得なら取得を始める
+            if (pendingStars != null && !pendingStars.IsCompleted) return "";
+            var hash = BeatSaberUtils.GetBeatSaverHash(levelContext.GetLevelId());
+            var mode = levelContext.SelectedMode()?.serializedName;
+            var stars = !selectionMatches || string.IsNullOrEmpty(hash) || string.IsNullOrEmpty(mode)
+                ? default : ranked.Cached(hash, mode);
+            return MemoPresets.Reweights(MemoPresets.History(levelContext.Reweights(beatSaverMap), stars.v2, stars.v3));
+        }
+
+        private void RefreshQuickButtons()
+        {
+            foreach (var pair in quickBlockButtons)
+                if (pair.Value != null) pair.Value.interactable = QuickBlock(pair.Key).Length > 0;
+        }
+
+        /// <summary>
+        /// 編集画面を開いている間、モードの切り替え・リウェイトの取得・BeatSaver の情報の到着を Quick ボタンに反映します。
+        /// </summary>
+        private sealed class QuickButtonRefresher : MonoBehaviour
+        {
+            internal MemoEditModalController Owner;
+            private float next;
+            private void OnDisable() => Owner?.StopStars();
+
+            private void Update()
+            {
+                if (Time.unscaledTime < next) return;
+                next = Time.unscaledTime + 0.25f;
+                if (Owner != null) Owner.RefreshQuickButtons();
+            }
+        }
+
+        // 設定の行数を超えるなら、その行数をメッセージで伝えて true を返す
+        private bool OverLimit(string text)
+        {
+            int maxLines = memoService.GetMemoMaxLines();
+            if (!UIHelper.Instance.IsOverMaxLine(memoText, maxLines, text.Replace("\n", "↲\n"))) return false;
+            UIHelper.Instance.ShowTemporaryMessage(message, $"Not enough space ({maxLines} lines).");
+            return true;
+        }
+
         // 未確定テキスト
         private string pendingText = "";
         // 最終更新日時表示コンポーネント
@@ -87,8 +208,6 @@ namespace MapMemo.UI.Edit
         [UIComponent("dataTimeStamp")]
         private TextMeshProUGUI dataTimeStampText = null;
 
-        // 最大行数
-        private static int MAX_LINES = 5;
         // 全体の最大加重文字数
         // private static int MAX_TOTAL_WEIGHTED_LENGTH = 87;
         // メモサービス
@@ -288,11 +407,13 @@ namespace MapMemo.UI.Edit
             {
                 this.memoText.richText = true;
                 this.memoText.enableWordWrapping = true;
-                this.confirmedText = memo;
+                this.confirmedText = memo ?? "";
+                followingText = "";
                 this.pendingText = "";
                 this.UpdateMemoText();
                 UpdateMemoScrollView();
             }
+            RefreshQuickButtons();
             // サジェストリストを初期化
             this.suggestionHandler.Clear();
         }
@@ -556,6 +677,7 @@ namespace MapMemo.UI.Edit
                 settings.DescriptionTranslationSettingsChanged -= OnDescriptionTranslationSettingsChanged;
             DescriptionTranslation.CurrentTranslationAvailable -= RefreshDescriptionTranslation;
             TinyHonyakuRouterDescription.Instance.ReviewRequested -= ShowRouterDownload;
+            StopStars();
             base.OnDestroy();
         }
 
@@ -597,6 +719,17 @@ namespace MapMemo.UI.Edit
 
             // ボタンのクリックリスナーを設定
             keyHandler.SetupKeyClickListeners();
+            foreach (var button in modal.GetComponentsInChildren<Button>(true))
+            {
+                var label = button.GetComponentInChildren<TMP_Text>(true);
+                if (label == null || !label.text.StartsWith("quick:", StringComparison.Ordinal)) continue;
+                var key = label.text.Substring(6);
+                label.richText = true;
+                label.text = MemoPresets.Label(key);
+                button.onClick.AddListener(() => QuickInput(key));
+                if (key == V2Key || key == V3Key || key == ReweightsKey) quickBlockButtons[key] = button;
+            }
+            modal.gameObject.AddComponent<QuickButtonRefresher>().Owner = this;
         }
 
         /// <summary>
@@ -632,7 +765,7 @@ namespace MapMemo.UI.Edit
         /// </summary>
         private void UpdateMemoText()
         {
-            var raw = confirmedText + GetPendingText(); ;
+            var raw = confirmedText + GetPendingText() + (followingText.Length == 0 ? "" : "<color=#57CEFF>|</color>" + followingText);
             var display = raw.Replace("\n", "↲\n");
 
             memoText.text = display;
@@ -648,7 +781,7 @@ namespace MapMemo.UI.Edit
         {
             try
             {
-                var text = confirmedText + pendingText;
+                var text = confirmedText + pendingText + followingText;
                 var bsrCode = beatSaverMap != null ? beatSaverMap.id : "";
                 // メモを保存
                 await memoService.SaveMemoAsync(levelContext, text, bsrCode);
@@ -724,7 +857,8 @@ namespace MapMemo.UI.Edit
             var iter = StringInfo.GetTextElementEnumerator(s);
             while (iter.MoveNext())
             {
-                Append(iter.GetTextElement(), false);
+                // 行数を超えたら残りの文字も入れない（後ろの小さい文字だけが飛び飛びに入らないように）
+                if (!Append(iter.GetTextElement(), false)) break;
             }
             // 履歴に追加
             memoService.AddHistory(s, subText);
@@ -740,25 +874,9 @@ namespace MapMemo.UI.Edit
         {
             if (string.IsNullOrEmpty(s)) return false;
 
-            // 未確定文字を削除して確定文字に設定
-            var pendingTextWithTag = GetPendingText();
-            var confirmedText = this.confirmedText;
-
-            var preferredWidth = memoText.preferredWidth;
-            RectTransform rt = memoText.GetComponent<RectTransform>();
-            float objectWidth = rt.rect.width;
-            if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoEditModal.Append: " +
-                                    $"preferredWidth={preferredWidth} objectWidth={objectWidth} ");
-
-            // 行数制限を廃止
-            if (UIHelper.Instance.IsOverMaxLine(
-                memoText, MAX_LINES, s))
-            {
-                return false;
-            }
-
-            // 未確定文字列に追加
-            this.pendingText += StringUtils.EscapeBsmlTag(s);
+            var escaped = StringUtils.EscapeBsmlTag(s);
+            if (OverLimit(confirmedText + pendingText + escaped + followingText)) return false;
+            pendingText += escaped;
 
             // サジェストリストを更新
             if (isSuggestUpdate)
@@ -837,7 +955,7 @@ namespace MapMemo.UI.Edit
                 return;
             }
 
-            confirmedText = RemoveLastTextElement(confirmedText);
+            confirmedText = MemoPresets.Backspace(confirmedText);
             UpdateMemoText();
             UpdateSuggestions();
         }
@@ -1086,6 +1204,7 @@ namespace MapMemo.UI.Edit
         [UIAction("on-clear")]
         private void OnClear()
         {
+            followingText = "";
             confirmedText = "";
             pendingText = "";
             UpdateMemoText();

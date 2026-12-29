@@ -16,6 +16,23 @@
                         value='tooltipShowRating' 
                         on-change="on-tooltip-show-rating-changed"
                         apply-on-change='true' />
+        <!-- ツールチップにリウェイト履歴を表示するか -->
+        <toggle-setting text="Show Reweight History in Tooltip"
+                        value='showReweightHistory'
+                        apply-on-change='true' />
+        <!-- ペンアイコンのツールチップに表示するメモの最大文字数（全角換算）と最大行数 -->
+        <increment-setting id="tooltip-max-chars"
+                            text="Tooltip Max Chars"
+                            value='tooltipMaxChars'
+                            min='20' max='170' increment='5'
+                            integer-only='true'
+                            apply-on-change='true' />
+        <increment-setting id="tooltip-max-lines"
+                            text="Tooltip Max Lines"
+                            value='tooltipMaxLines'
+                            min='3' max='10' increment='1'
+                            integer-only='true'
+                            apply-on-change='true' />
         <!-- カバー画像のホバーヒントに説明文を表示するか -->
         <toggle-setting id="cover-hover-hint" 
                         text="Show description in cover hover hint" 
@@ -30,6 +47,25 @@
                             apply-on-change='true'
                             on-change="on-cover-hover-max-chars-changed"
                             formatter="FormatInt" />
+
+        <horizontal spacing='1' pad='0' pad-top='1'>
+            <text text="[Pen Icon]" color="#00FFFF"/>
+        </horizontal>
+        <!-- ペンアイコンの位置（初期位置からのずれ）。範囲は MemoSettingEntity の PenOffset～ と同じ。
+             変更は MapMemoSettingsController の FollowPenSlider が受け取る -->
+        <slider-setting id="pen-offset-x"
+                        text="Pen Horizontal Position"
+                        value='penOffsetX'
+                        min='-30' max='50' increment='1'
+                        integer-only='true' show-buttons='true'
+                        formatter='format-pen-x' />
+        <slider-setting id="pen-offset-y"
+                        text="Pen Vertical Position"
+                        value='penOffsetY'
+                        min='-36' max='16' increment='1'
+                        integer-only='true' show-buttons='true'
+                        formatter='format-pen-y' />
+        <button text="Reset Pen Position" on-click="reset-pen-position" />
 
         <horizontal spacing='1' pad='0' pad-top='1'>
             <text text="[Event]" color="#00FFFF"/>
@@ -57,6 +93,13 @@
         <horizontal spacing='1' pad='0' pad-top='1'>
             <text text="[Memo]" color="#00FFFF"/>
         </horizontal>
+        <!-- メモに入力できる最大行数 -->
+        <increment-setting id="memo-max-lines"
+                            text="Memo Max Lines"
+                            value='memoMaxLines'
+                            min='5' max='30' increment='1'
+                            integer-only='true'
+                            apply-on-change='true' />
 
         <!-- プレイ後に空のメモを作成するか -->
         <toggle-setting id="auto-create-empty-memo" 

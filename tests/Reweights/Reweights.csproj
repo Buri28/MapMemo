@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../MapMemo/Domain/RankedStars.cs" />
+    <Reference Include="System.Net.Http" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <Compile Include="../../MapMemo/Domain/ScoreSaberReweights.cs" Link="ScoreSaberReweights.cs" />
+    <Compile Include="../../MapMemo/Domain/ReweightHistory.cs" Link="ReweightHistory.cs" />
+    <Compile Include="../../MapMemo/Models/BeatSaverMap.cs" Link="BeatSaverMap.cs" />
+    <Compile Include="../../MapMemo/Utilities/SafeFile.cs" Link="SafeFile.cs" />
+    <Compile Include="../../MapMemo/Utilities/MemoPresets.cs" Link="MemoPresets.cs" />
+    <Compile Include="../../MapMemo/Utilities/MemoRichText.cs" Link="MemoRichText.cs" />
+    <None Include="fixtures/*.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -63,37 +63,33 @@ namespace MapMemo.UI.Common
             text.gameObject.SetActive(false);
         }
 
-        private float oneLineHeight = -1f;
-
         /// <summary>
         /// 指定した TextMeshProUGUI コンポーネントのテキスト
         /// が最大行数を超えるかどうかを判定します。
         /// </summary>
         /// <param name="textComponent">対象の TextMeshProUGUI コンポーネント。</param>
         /// <param name="maxLines">最大行数。</param>
-        /// <param name="s">追加予定のテキスト。</param>
+        /// <param name="s">挿入後の全文。</param>
         public Boolean IsOverMaxLine(TextMeshProUGUI textComponent, int maxLines, string s)
         {
-            float boxWidth = textComponent.rectTransform.rect.width;
-            if (oneLineHeight < 0f)
+            // 折り返しも含めた行数を TMP に数えさせる。高さから割り出すと、行の文字によって行間が変わるため、
+            // 30 行の設定で 34 行まで入るなど少なく数えた。GetTextInfo は表示中の文字を置き換えるので、あとで戻す
+            var before = textComponent.text;
+            int lines;
+            try
             {
-                // 1行分の高さを測る（初回だけでOK）
-                string sample = "AgjÉÅあ漢字";
-                oneLineHeight = textComponent.GetPreferredValues(sample, boxWidth, 0).y;
+                lines = textComponent.GetTextInfo(s ?? "").lineCount;
             }
-            string currentText = textComponent.text;
+            finally
+            {
+                textComponent.text = before;
+            }
+            // 改行で終わるときの最後の空の行（入力位置）は TMP が数えないので足す
+            if (!string.IsNullOrEmpty(s) && s[s.Length - 1] == '\n') lines++;
+            lines = Math.Max(1, lines);
+            if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoEditModal.Append: lines={lines} maxLines={maxLines}");
 
-            // 入力を受け取る前に、仮に1文字追加する
-            string simulatedText = currentText + s;  // s は入力予定の文字
-
-            // 高さを測る
-            float newHeight = textComponent.GetPreferredValues(simulatedText, boxWidth, 0).y;
-            int estimatedLines = Mathf.CeilToInt(newHeight / oneLineHeight);
-            if (Plugin.VerboseLogs) Plugin.Log?.Info($"MemoEditModal.Append: oneLineHeight={oneLineHeight} "
-                                                   + $"newHeight={newHeight} estimatedLines={estimatedLines}"
-                                                   + $"({(newHeight / oneLineHeight).ToString("F1")})");
-
-            return estimatedLines > maxLines;
+            return lines > maxLines;
         }
 
         /// <summary>

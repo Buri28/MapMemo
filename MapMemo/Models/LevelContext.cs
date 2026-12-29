@@ -2,8 +2,10 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Mapmemo.Models;
 using MapMemo.Domain;
 using UnityEngine;
 
@@ -157,6 +159,50 @@ namespace MapMemo.Models
         //         Plugin.Log?.Error($"DebugLog error: {e}");
         //     }
         // }
+        internal StandardLevelDetailView DetailView { get; set; }
+
+        /// <summary>
+        /// 詳細画面で選択中のモードを返します。決められないときは null です。
+        /// </summary>
+        internal BeatmapCharacteristicSO SelectedMode()
+        {
+            var modes = mapLevel.GetCharacteristics().ToArray();
+            var mode = modes.Length == 1 ? modes[0] : null;
+            if (DetailView != null && DetailView.beatmapKey.levelId == GetLevelId())
+                mode = DetailView.beatmapKey.beatmapCharacteristic ?? mode;
+            return modes.Contains(mode) ? mode : null;
+        }
+
+        /// <summary>
+        /// 詳細画面で選択中の難易度を、リウェイト履歴の難易度名（"Expert+" など）で返します。決められないときは null です。
+        /// </summary>
+        internal string SelectedDifficulty() =>
+            DetailView != null && DetailView.beatmapKey.levelId == GetLevelId()
+                ? Domain.ScoreSaberReweights.DifficultyName(DetailView.beatmapKey.difficulty.ToString())
+                : null;
+
+        internal string[] MemoDifficulties()
+        {
+            var mode = SelectedMode();
+            if (mode == null) return Array.Empty<string>();
+            return mapLevel.GetDifficulties(mode).Select(d => d.ToString()).ToArray();
+        }
+
+        /// <summary>
+        /// 選択中の譜面の、ScoreSaber のリウェイトの記録を難易度ごとに返します（保存済みの記録だけを使い、通信しません）。
+        /// </summary>
+        /// <param name="map">取得済みの BeatSaver の情報。無ければ null。</param>
+        internal List<ReweightedDifficulty> Reweights(BeatSaverMap map)
+        {
+            var history = ReweightUpdater.History;
+            if (history == null || !Utilities.BeatSaberUtils.IsCustomLevel(GetLevelId()) ||
+                SelectedMode()?.serializedName != "Standard" ||
+                !ReweightHistory.TryGetFirstDate(map, Utilities.BeatSaberUtils.GetBeatSaverHash(GetLevelId()), out var since))
+                return new List<ReweightedDifficulty>();
+            return history.Find(mapLevel.songName, mapLevel.songSubName,
+                string.Join(",", mapLevel.allMappers ?? Array.Empty<string>()), MemoDifficulties(), since);
+        }
+
         public void DebugLog()
         {
             // ジャンプディスタンスとリアクションタイムをログに出力

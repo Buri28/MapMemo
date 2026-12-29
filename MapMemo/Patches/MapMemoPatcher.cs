@@ -43,6 +43,8 @@ namespace MapMemo.UI.Patches
             // ツールチップパネルのレイアウト強制再計算パッチ（多行→1行切り替え時のサイズ残り問題対策）
             // ツールチップの大きさは結局制御できなかったためパッチは削除
             //HoverHintController_ShowHint_Patch.Apply(harmony);
+            // ペンアイコンのツールチップが画面からはみ出すときに、アイコンの横へ移す
+            HoverHintController_SetupAndShowHintPanel_Patch.Apply(harmony);
 
             if (Plugin.VerboseLogs) Plugin.Log?.Info("ApplyPatches: end");
         }

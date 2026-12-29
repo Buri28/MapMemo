@@ -45,7 +45,10 @@ namespace MapMemo.Domain
 
         internal void Select(string text)
         {
-            current = Key(text);
+            var next = Key(text);
+            var changed = !current.Equals(next);
+            current = next;
+            if (changed && !busy && Offers.Count != 0) Reset();
             if (!busy && string.IsNullOrEmpty(Status) && NeedsTranslation()) Start();
         }
 
@@ -221,7 +224,6 @@ namespace MapMemo.Domain
             if (!Downloading || stopRequested) return;
             stopRequested = true;
             SetStatus("Stopping the download…");
-            _ = client.StopDownload().ContinueWith(task => _ = task.Exception);
         }
 
         internal static string Progress(string model, long done, long? total)
@@ -234,7 +236,15 @@ namespace MapMemo.Domain
 
         private IEnumerator RunDownload(TinyHonyakuRouterOffer offer)
         {
-            SetStatus(Progress(offer.Model, 0, null));
+            var key = current;
+            bool fromTranslation = Offers.Contains(offer);
+            if (offer.Setup && !offer.Background)
+            {
+                EndDownload("Update TinyHonyakuRouter for background setup or choose another engine.");
+                yield break;
+            }
+            var label = offer.Setup ? offer.Engine : offer.Model;
+            SetStatus(Progress(label, 0, null));
             var started = client.StartDownload(offer.Id);
             while (!started.IsCompleted) yield return null;
             if (started.IsFaulted || started.IsCanceled)
@@ -243,12 +253,19 @@ namespace MapMemo.Domain
                 yield break;
             }
             JObject state = started.Result;
-            while ((string)state["state"] == "running")
+            while (true)
             {
-                // Stop may have been pressed before TinyHonyakuRouter started the download, or the request may
-                // have failed: ask again until the download ends.
+                if ((string)state["id"] != offer.Id)
+                {
+                    EndDownload("The active download changed. Choose a model again.");
+                    yield break;
+                }
+                if ((string)state["state"] != "running") break;
+                // Wait for the server to accept our request before sending Stop.
                 if (stopRequested) _ = client.StopDownload().ContinueWith(task => _ = task.Exception);
-                else SetStatus(Progress((string)state["model"] ?? offer.Model, (long?)state["done"] ?? 0, (long?)state["total"]));
+                else if (state["percent"]?.Type == JTokenType.Integer)
+                    SetStatus($"Downloading {label}… ({(int)state["percent"]}%)");
+                else SetStatus(Progress(label, (long?)state["done"] ?? 0, (long?)state["total"]));
                 var wait = Time.realtimeSinceStartup + 0.5f;
                 while (Time.realtimeSinceStartup < wait) yield return null;
                 var poll = client.DownloadState();
@@ -260,6 +277,12 @@ namespace MapMemo.Domain
                 }
                 state = poll.Result;
             }
+            if (!current.Equals(key)) resetPending = true;
+            if (stopRequested && (string)state["state"] == "ok")
+            {
+                EndDownload("Download stopped.");
+                yield break;
+            }
             if ((string)state["state"] != "ok")
             {
                 EndDownload((string)state["message"] ?? "The download did not finish.");
@@ -267,7 +290,7 @@ namespace MapMemo.Domain
             }
             Offers = new List<TinyHonyakuRouterOffer>();
             EndDownload(null);
-            if (!busy && NeedsTranslation()) Start();
+            if (!busy && NeedsTranslation()) Start(fromTranslation && offer.Setup && current.Equals(key) ? offer.Engine : null);
         }
 
         private void EndDownload(string message)
@@ -315,7 +338,7 @@ namespace MapMemo.Domain
                 !string.IsNullOrWhiteSpace(current.Text) && !Translations.ContainsKey(current);
         }
 
-        private void Start()
+        private void Start(string engine = null)
         {
             if (!TinyHonyakuRouterClient.IsSupportedTarget(current.Target))
             {
@@ -325,18 +348,24 @@ namespace MapMemo.Domain
             busy = true;
             Offers = new List<TinyHonyakuRouterOffer>();
             Release = null;
-            BeatSaverManager.Instance.StartCoroutine(Run());
+            BeatSaverManager.Instance.StartCoroutine(Run(engine));
         }
 
-        private IEnumerator Run()
+        private IEnumerator Run(string engine)
         {
             SetStatus("Translating with TinyHonyakuRouter…");
             var key = current;
-            var task = client.Translate(key.Text, key.Target);
+            var task = client.Translate(key.Text, key.Target, engine);
             while (!task.IsCompleted) yield return null;
             busy = false;
             if (!task.IsFaulted && !task.IsCanceled) Translations[key] = task.Result;
             if (ApplyPendingReset()) yield break;
+            if (!key.Equals(current))
+            {
+                Reset();
+                if (NeedsTranslation()) Start();
+                yield break;
+            }
             if (task.IsFaulted || task.IsCanceled)
             {
                 var error = task.Exception?.GetBaseException();

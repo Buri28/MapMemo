@@ -72,6 +72,48 @@ namespace MapMemo.Domain
         }
 
         /// <summary>
+        /// メモに入力できる最大行数を取得または設定します。設定時は保存も行います。
+        /// </summary>
+        public int MemoMaxLines
+        {
+            get => settingsEntity.MemoMaxLines;
+            set { settingsEntity.MemoMaxLines = value; Save(); }
+        }
+
+        /// <summary>
+        /// ペンアイコンのツールチップに表示するメモの最大文字数（全角換算）を取得または設定します。設定時は保存も行います。
+        /// </summary>
+        public int TooltipMaxChars
+        {
+            get => settingsEntity.TooltipMaxChars;
+            set { settingsEntity.TooltipMaxChars = value; Save(); }
+        }
+
+        /// <summary>
+        /// ペンアイコンのツールチップに表示するメモの最大行数を取得または設定します。設定時は保存も行います。
+        /// </summary>
+        public int TooltipMaxLines
+        {
+            get => settingsEntity.TooltipMaxLines;
+            set { settingsEntity.TooltipMaxLines = value; Save(); }
+        }
+
+        /// <summary> ペンアイコンの初期位置からのずれ（右が正）。</summary>
+        public int PenOffsetX => settingsEntity.PenOffsetX;
+        /// <summary> ペンアイコンの初期位置からのずれ（上が正）。</summary>
+        public int PenOffsetY => settingsEntity.PenOffsetY;
+
+        /// <summary>
+        /// ペンアイコンの初期位置からのずれを設定して保存します。
+        /// </summary>
+        public void SetPenOffset(int x, int y)
+        {
+            settingsEntity.PenOffsetX = x;
+            settingsEntity.PenOffsetY = y;
+            Save();
+        }
+
+        /// <summary>
         /// 空のメモを自動作成するかを取得または設定します。設定時は保存も行います。
         /// </summary>
         public bool AutoCreateEmptyMemo
@@ -89,6 +131,23 @@ namespace MapMemo.Domain
         }
 
         internal event Action DescriptionTranslationSettingsChanged;
+
+        internal event Action ReweightHistorySettingChanged;
+
+        /// <summary>
+        /// ペンアイコンのツールチップにリウェイト履歴を表示するかどうかを取得または設定します。
+        /// </summary>
+        public bool ShowReweightHistory
+        {
+            get => settingsEntity.ShowReweightHistory;
+            set
+            {
+                if (settingsEntity.ShowReweightHistory == value) return;
+                settingsEntity.ShowReweightHistory = value;
+                Save();
+                ReweightHistorySettingChanged?.Invoke();
+            }
+        }
 
         private void NotifyDescriptionTranslationSettingsChanged()
         {
@@ -268,6 +327,16 @@ namespace MapMemo.Domain
                 entity.HistoryShowCount = defaults.HistoryShowCount;
             if (entity.CoverHoverMaxChars < 1)
                 entity.CoverHoverMaxChars = defaults.CoverHoverMaxChars;
+            entity.MemoMaxLines = Math.Max(MemoSettingEntity.MemoMaxLinesMin,
+                Math.Min(MemoSettingEntity.MemoMaxLinesMax, entity.MemoMaxLines));
+            entity.TooltipMaxChars = Math.Max(MemoSettingEntity.TooltipMaxCharsMin,
+                Math.Min(MemoSettingEntity.TooltipMaxCharsMax, entity.TooltipMaxChars));
+            entity.TooltipMaxLines = Math.Max(MemoSettingEntity.TooltipMaxLinesMin,
+                Math.Min(MemoSettingEntity.TooltipMaxLinesMax, entity.TooltipMaxLines));
+            entity.PenOffsetX = Math.Max(MemoSettingEntity.PenOffsetXMin,
+                Math.Min(MemoSettingEntity.PenOffsetXMax, entity.PenOffsetX));
+            entity.PenOffsetY = Math.Max(MemoSettingEntity.PenOffsetYMin,
+                Math.Min(MemoSettingEntity.PenOffsetYMax, entity.PenOffsetY));
         }
 
         /// <summary>

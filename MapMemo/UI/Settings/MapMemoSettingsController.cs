@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using BeatSaberMarkupLanguage.Attributes;
+using BeatSaberMarkupLanguage.Components.Settings;
 using BeatSaberMarkupLanguage.GameplaySetup;
 using MapMemo.Domain;
 using MapMemo.Services;
@@ -18,7 +19,7 @@ namespace MapMemo.UI.Settings
     /// MapMemo の設定画面を提供するコントローラー。
     /// GameplaySetup のタブに BSML を追加します。
     /// </summary>
-    public class MapMemoSettingsController : MonoBehaviour, INotifyPropertyChanged
+    public class MapMemoSettingsController : MonoBehaviour, INotifyPropertyChanged, Zenject.IInitializable
     {
         /// デバッグ用イベント設定 UI の表示フラグ。true の場合、イベント関連の設定項目を表示します。
         private const bool ShowEventDebugControls = false;
@@ -250,6 +251,13 @@ namespace MapMemo.UI.Settings
                     ? "The model has been downloaded. TinyHonyakuRouter is ready." : router.DownloadResult ?? "";
         }
 
+        [UIValue("showReweightHistory")]
+        private bool ShowReweightHistory
+        {
+            get => MemoSettingsManager.Instance.ShowReweightHistory;
+            set => MemoSettingsManager.Instance.ShowReweightHistory = value;
+        }
+
         [UIValue("translationEngine")]
         private string TranslationEngine
         {
@@ -291,8 +299,6 @@ namespace MapMemo.UI.Settings
 
         /// <summary> プロパティ変更通知イベント。</summary>
         public event PropertyChangedEventHandler PropertyChanged;
-        /// <summary> 設定タブ追加済みフラグ。</summary>
-        private static bool _tabAdded = false;
         /// <summary> 履歴クリア完了メッセージ表示用の TextMeshProUGUI。</summary>
         [UIComponent("history-clear-message")]
         private TextMeshProUGUI historyClearMessage = null;
@@ -317,6 +323,19 @@ namespace MapMemo.UI.Settings
         private void OnPostParse()
         {
             ApplyEventDebugControlsVisibility();
+            FollowPenSlider(penOffsetXSlider, value => PenOffsetX = value);
+            FollowPenSlider(penOffsetYSlider, value => PenOffsetY = value);
+            // The settings list lays out rows by their actual height, including empty text.
+            var status = tinyHonyakuRouterSetupStatus;
+            const float width = 90f;
+            status.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().preferredWidth = width;
+            void FitStatus()
+            {
+                float height = string.IsNullOrEmpty(status.text) ? 0f : status.GetPreferredValues(status.text, width, Mathf.Infinity).y;
+                status.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+            }
+            status.RegisterDirtyLayoutCallback(FitStatus);
+            FitStatus();
             StartCoroutine(RefreshTinyHonyakuRouterLabel());
         }
 
@@ -342,21 +361,17 @@ namespace MapMemo.UI.Settings
         }
 
         /// <summary>
-        /// 起動時に一度だけ呼ばれ、Mods タブに設定画面を追加します。
+        /// メニューが作られるたびに Zenject から呼ばれ、Mods タブに設定画面を追加します。
+        /// 設定の OK でメニューが作り直されると GameplaySetup も新しくなり、前に追加したタブは残らないため、毎回追加します。
         /// </summary>
-        private IEnumerator Start()
+        public void Initialize()
         {
-            if (Plugin.VerboseLogs) Plugin.Log?.Info("MapMemoSettingsViewController Start");
-            if (_tabAdded) yield break;
-            // ModsタブにMapMemo設定画面を追加
-            yield return new WaitUntil(() => GameplaySetup.Instance != null);
-
+            if (Plugin.VerboseLogs) Plugin.Log?.Info("MapMemoSettingsViewController Initialize");
             GameplaySetup.Instance.AddTab(
                 "Map Memo",
                 "MapMemo.Resources.MapMemoSettings.bsml",
                 this,
                 MenuType.Solo | MenuType.Online);
-            _tabAdded = true;
         }
 
         /// <summary>
@@ -469,6 +484,121 @@ namespace MapMemo.UI.Settings
                 memoService.SaveCoverHoverMaxChars(value);
                 NotifyPropertyChanged();
             }
+        }
+
+        // 次の3つは BSML の integer-only で int のまま受け取り、ここで保存する（on-change は使わない）
+
+        /// <summary>
+        /// メモに入力できる最大行数（設定）。UI の変更はここで保存されます。
+        /// </summary>
+        [UIValue("memoMaxLines")]
+        public int MemoMaxLines
+        {
+            get => memoService.GetMemoMaxLines();
+            set
+            {
+                if (memoService.GetMemoMaxLines() == value) return;
+                memoService.SaveMemoMaxLines(value);
+                NotifyPropertyChanged();
+            }
+        }
+
+        /// <summary>
+        /// ペンアイコンのツールチップに表示するメモの最大文字数（設定）。UI の変更はここで保存されます。
+        /// </summary>
+        [UIValue("tooltipMaxChars")]
+        public int TooltipMaxChars
+        {
+            get => memoService.GetTooltipMaxChars();
+            set
+            {
+                if (memoService.GetTooltipMaxChars() == value) return;
+                memoService.SaveTooltipMaxChars(value);
+                NotifyPropertyChanged();
+                RefreshMemoPanel();
+            }
+        }
+
+        /// <summary>
+        /// ペンアイコンのツールチップに表示するメモの最大行数（設定）。UI の変更はここで保存されます。
+        /// </summary>
+        [UIValue("tooltipMaxLines")]
+        public int TooltipMaxLines
+        {
+            get => memoService.GetTooltipMaxLines();
+            set
+            {
+                if (memoService.GetTooltipMaxLines() == value) return;
+                memoService.SaveTooltipMaxLines(value);
+                NotifyPropertyChanged();
+                RefreshMemoPanel();
+            }
+        }
+
+        [UIComponent("pen-offset-x")] private SliderSetting penOffsetXSlider = null;
+        [UIComponent("pen-offset-y")] private SliderSetting penOffsetYSlider = null;
+
+
+        /// <summary>
+        /// ペンアイコンの左右の位置（初期位置からのずれ）。変更はすぐに保存し、表示中のペンに反映します。
+        /// </summary>
+        [UIValue("penOffsetX")]
+        public int PenOffsetX
+        {
+            get => MemoSettingsManager.Instance.PenOffsetX;
+            set => SetPenOffset(value, PenOffsetY);
+        }
+
+        /// <summary>
+        /// ペンアイコンの上下の位置（初期位置からのずれ）。変更はすぐに保存し、表示中のペンに反映します。
+        /// </summary>
+        [UIValue("penOffsetY")]
+        public int PenOffsetY
+        {
+            get => MemoSettingsManager.Instance.PenOffsetY;
+            set => SetPenOffset(PenOffsetX, value);
+        }
+
+        [UIAction("format-pen-x")]
+        private string FormatPenX(int value) => value == 0 ? "Default" : value < 0 ? $"Left {-value}" : $"Right {value}";
+
+        [UIAction("format-pen-y")]
+        private string FormatPenY(int value) => value == 0 ? "Default" : value < 0 ? $"Down {-value}" : $"Up {value}";
+
+        /// <summary>
+        /// スライダーの操作（ドラッグ・左右のボタン）をすぐに反映します。
+        /// BSML の apply-on-change は、最後に操作した値と同じ値を無視します。リセットで値を戻しても記憶は残るため、
+        /// リセットの直後に同じ値へ動かすと、表示だけが変わってペンが動きません。そのため、スライダーの変更を直接受け取ります。
+        /// </summary>
+        private static void FollowPenSlider(SliderSetting setting, System.Action<int> apply)
+        {
+            setting.Slider.valueDidChangeEvent += (slider, value) =>
+            {
+                int rounded = Mathf.RoundToInt(value);
+                // ボタンの 1 回分は 1 目盛りよりわずかに小さく、ずれがたまると 1 回分が無視されるため、目盛りに合わせ直す
+                slider.value = rounded;
+                apply(rounded);
+            };
+        }
+
+        private static void SetPenOffset(int x, int y)
+        {
+            var settings = MemoSettingsManager.Instance;
+            if (settings.PenOffsetX == x && settings.PenOffsetY == y) return;
+            settings.SetPenOffset(x, y);
+            var panel = MemoPanelController.Instance;
+            if (panel != null) panel.ApplyPenPosition();
+        }
+
+        /// <summary>
+        /// ペンアイコンを初期位置に戻します。
+        /// </summary>
+        [UIAction("reset-pen-position")]
+        private void ResetPenPosition()
+        {
+            SetPenOffset(0, 0);
+            penOffsetXSlider.ReceiveValue();
+            penOffsetYSlider.ReceiveValue();
         }
 
         /// <summary>

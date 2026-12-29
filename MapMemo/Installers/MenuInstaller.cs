@@ -42,6 +42,7 @@ namespace MapMemo.Installers
                 root.AddComponent<InputKeyManager>();
                 root.AddComponent<MemoSettingsManager>();
                 root.AddComponent<BeatSaverManager>();
+                root.AddComponent<ReweightUpdater>();
                 // UI ヘルパーコンポーネントのバインディング
                 root.AddComponent<UIHelper>();
                 settingsController = Container.InstantiateComponent<MapMemoSettingsController>(root);

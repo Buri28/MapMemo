@@ -41,6 +41,7 @@ namespace MapMemo.Patches
                     return;
                 }
                 // OnSongSelected は中で例外を受け止めるので、待たずに戻る
+                levelContext.DetailView = view;
                 _ = SelectionHook.OnSongSelected(view, levelContext);
             }
             catch (Exception ex)

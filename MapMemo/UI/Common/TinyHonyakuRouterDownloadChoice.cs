@@ -66,7 +66,9 @@ namespace MapMemo.UI.Common
                 return string.Join("\n",
                     Wrap("Engine: " + offer.Engine),
                     Wrap("Model: " + offer.Model),
-                    Wrap("Source: " + offer.Source),
+                    Wrap(offer.Setup && !offer.Background
+                        ? "Update TinyHonyakuRouter or choose another engine."
+                        : "Source: " + offer.Source),
                     Wrap("Estimated size: " + offer.Size),
                     Wrap("Saved to: " + offer.Destination));
             }
