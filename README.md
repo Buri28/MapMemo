@@ -18,36 +18,19 @@
 
 ## インストール
 
-[Releases](https://github.com/Buri28/MapMemo/releases/latest)から、使用中のBeat Saberのバージョンに合うZIPをダウンロードします。\
-ZIP内の「Plugins」と「Docs」をBeat Saberのインストール先に展開し、ゲームを起動します。
+Pluginsフォルダに「MapMemo.dll」を格納してBeatSaberを起動します。
 
 ## 操作方法
 
 ### マップ選択画面
 
-ペンを押すとメモ編集画面が開きます。\
-初期位置はジャケットの右下です。
+  ジャケットの右下のペンマークのアイコンを押すことでメモ編集画面が開きます。
 
 <img width="30%" height="30%" alt="image" src="https://github.com/user-attachments/assets/44d48c05-91ae-4b53-be06-9dd8624034a6" />
 
 メモがある場合、ツールチップでメモの内容を確認できます。(ペンマークのアイコンが変わります)
 
 <img width="30%" height="30%" alt="image" src="https://github.com/user-attachments/assets/f0771c7d-d2e1-470b-ba10-b168d9d4a05f" />
-
-#### ScoreSaberのリウェイト履歴【v1.4】
-
-ペンの左上の★は、リウェイト履歴があることを示します。\
-右下の矢印は選択中の難易度の直近の変化を示します。赤い上矢印は★の上昇、青い下矢印は低下です。
-
-<img width="48%" alt="メモあり・★上昇" src="./docs/images/v1.4/pen-up.png" /> <img width="48%" alt="メモなし・★下降" src="./docs/images/v1.4/pen-down.png" />
-
-ペンにカーソルを合わせると、難易度ごとに★の推移が表示されます。\
-選択中の難易度は太字で表示されます。メモを作成する前でも確認できます。
-
-<img width="70%" alt="Expertを選択したときのリウェイト履歴（動作確認用の表示例）" src="./docs/images/v1.4/history.png" />
-
-履歴はメニューの表示中にScoreSaber Wikiから取得し、`UserData/MapMemo/#scoresaber_reweights.json` に保存します。\
-現在の★はScoreSaberから取得します。初回は履歴が表示されるまで時間がかかる場合があります。
 
 ### メモ編集画面
 
@@ -56,8 +39,8 @@ ZIP内の「Plugins」と「Docs」をBeat Saberのインストール先に展�
 - 仕様
   - 「Save」を押したあとも編集を続けられます。  
   - 内容を空にして「Save」を押すと、メモが削除されます。  
-  - メモは既定で10行まで入力できます。「Memo Max Lines」で5～30行に変更できます。
-  - ツールチップにはメモの改行が反映され、表示上限を超えた部分は「…」で省略されます。
+  - メモは5～6行まで入力できますが、ツールチップの表示では改行はスペースになります。  
+      【v1.1 3行から変更、スクロール対応】
 - 「A」タブ  
     英字、数字、記号が入力できます。  
     <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/ef2d3ae8-71b4-4854-a961-d0e2a430a86f" />
@@ -70,14 +53,6 @@ ZIP内の「Plugins」と「Docs」をBeat Saberのインストール先に展�
     絵文字が入力できます。  
     絵文字1字を入力すると入力候補に関連する絵文字が表示されます。  
     <img width="40%" height="40%" alt="image" src="https://github.com/user-attachments/assets/fa83e474-f3a1-486e-8464-261276546684" />
-
-- 「Quick」タブ【v1.4】\
-  難易度名や記号をボタンで入力できます。\
-  「PPv2.9」「PPv3」で各難易度の★を、「Reweight history」で★の推移を挿入できます。\
-  データが取得できていない項目は選択できません。\
-  「Prev line」「Next line」で前後の行末に移動できます。
-
-  <img width="70%" alt="Quickタブでリウェイト履歴を入力した例（動作確認用の数値）" src="./docs/images/v1.4/quick.png" />
 
 - 「🛈」タブ【v1.1】  
     BeatSaverのマップ情報(説明文、パブリッシュ日、Rating)が表示されます。  
@@ -105,13 +80,6 @@ ZIP内の「Plugins」と「Docs」をBeat Saberのインストール先に展�
 | ------------ | -------------------------- |
 | BSRの表示（Show BSR in Tooltip） | ツールチップにマップのBSR(※)を表示します。(デフォルト値:有効) 【v1.1】 |
 | 評価の表示（Show Rating in Tooltip） | ツールチップにマップのRating(※)を表示します。(デフォルト値:有効) 【v1.1】 |
-| リウェイト履歴（Show Reweight History in Tooltip） | 難易度ごとの★の推移を表示します（既定は有効）。オフにしてもデータの取得とペンの★・矢印の表示は続きます。 |
-| メモの表示文字数（Tooltip Max Chars） | ツールチップに表示するメモの上限です。全角換算で20～170文字（既定は85文字）。 |
-| メモの表示行数（Tooltip Max Lines） | ツールチップに表示するメモの上限です。3～10行（既定は5行）。 |
-| メモの入力行数（Memo Max Lines） | 入力できる行数の上限です。5～30行（既定は10行）。 |
-| ペンの横位置（Pen Horizontal Position） | −30～50（既定は0）。値を大きくすると右に移動します。 |
-| ペンの縦位置（Pen Vertical Position） | −36～16（既定は0）。値を大きくすると上に移動します。 |
-| ペンの位置をリセット（Reset Pen Position） | 横位置と縦位置を両方とも0に戻します。 |
 | カバー画像に説明文を表示（Show description in cover hover hint） | カバー画像にカーソルを当てたときに、BeatSaverの説明文をツールチップで表示します。(デフォルト値:有効) |
 | 説明文の最大文字数（Cover Hint Max Chars） | カバー画像のツールチップに表示する説明文の最大文字数です。超えた分は「…」で省略します。20～500(デフォルト値:200) |
 | イベント表示（Enable Event Mode） | ハロウィン(10/31)・エイプリルフール(4/1)・クリスマス(12/24、12/25)・お正月(1/1～1/3)に ？？？ (デフォルト値:有効) |
@@ -171,8 +139,6 @@ THR が未導入の状態で自動翻訳をオンにすると、「🛈」タブ
 <img width="50%" alt="THR が未導入のときに「🛈」タブに表示される Install TinyHonyakuRouter ボタン" src="./docs/images/v1.3/translation-install.png" />
 
 ### TinyHonyakuRouter
-
-ブラウザー翻訳やLibreTranslateのセットアップに対応したTinyHonyakuRouterでは、準備が完了すると、そのエンジンで譜面説明の翻訳を再試行します。【v1.4】
 
 - MapMemo では英語と日本語の翻訳に対応します。設定の「Translation Language」で翻訳先を選びます。
 - 導入済みの THR が停止しているときは、「Start TinyHonyakuRouter」から起動できます。
