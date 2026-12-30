@@ -2,6 +2,32 @@
   <settings-container child-control-width='true' child-expand-width='true' spacing='0' pad='0'>
         <!-- <vertical spacing="2" align="TopCenter" pad="2" > -->
         <horizontal spacing='1' pad='0' pad-top='1'>
+            <text text="[Icons]" color="#00FFFF"/>
+        </horizontal>
+        <slider-setting id="pen-icon-size"
+                        text="Icon Size"
+                        value='penIconSize'
+                        min='50' max='150' increment='5'
+                        integer-only='true' show-buttons='true'
+                        formatter='format-pen-size' />
+        <button text="Reset Icon Size" on-click="reset-pen-size" />
+        <!-- ペンアイコンの位置（初期位置からのずれ）。範囲は MemoSettingEntity の PenOffset～ と同じ。
+             変更は MapMemoSettingsController の FollowPenSlider が受け取る -->
+        <slider-setting id="pen-offset-x"
+                        text="Pen Horizontal Position"
+                        value='penOffsetX'
+                        min='-30' max='50' increment='1'
+                        integer-only='true' show-buttons='true'
+                        formatter='format-pen-x' />
+        <slider-setting id="pen-offset-y"
+                        text="Pen Vertical Position"
+                        value='penOffsetY'
+                        min='-36' max='16' increment='1'
+                        integer-only='true' show-buttons='true'
+                        formatter='format-pen-y' />
+        <button text="Reset Pen Position" on-click="reset-pen-position" />
+
+        <horizontal spacing='1' pad='0' pad-top='1'>
             <text text="[Tooltip]" color="#00FFFF"/>
         </horizontal>
         <!-- ツールチップにbsrを表示するか -->
@@ -47,48 +73,6 @@
                             apply-on-change='true'
                             on-change="on-cover-hover-max-chars-changed"
                             formatter="FormatInt" />
-
-        <horizontal spacing='1' pad='0' pad-top='1'>
-            <text text="[Pen Icon]" color="#00FFFF"/>
-        </horizontal>
-        <!-- ペンアイコンの位置（初期位置からのずれ）。範囲は MemoSettingEntity の PenOffset～ と同じ。
-             変更は MapMemoSettingsController の FollowPenSlider が受け取る -->
-        <slider-setting id="pen-offset-x"
-                        text="Pen Horizontal Position"
-                        value='penOffsetX'
-                        min='-30' max='50' increment='1'
-                        integer-only='true' show-buttons='true'
-                        formatter='format-pen-x' />
-        <slider-setting id="pen-offset-y"
-                        text="Pen Vertical Position"
-                        value='penOffsetY'
-                        min='-36' max='16' increment='1'
-                        integer-only='true' show-buttons='true'
-                        formatter='format-pen-y' />
-        <button text="Reset Pen Position" on-click="reset-pen-position" />
-
-        <horizontal spacing='1' pad='0' pad-top='1'>
-            <text text="[Event]" color="#00FFFF"/>
-        </horizontal>
-        <toggle-setting id="event-mode-enabled"
-                        text="Enable Event Mode"
-                        value='eventModeEnabled'
-                        on-change="on-event-mode-enabled-changed"
-                        apply-on-change='true' />
-        <vertical id="event-debug-controls" spacing='0'>
-            <toggle-setting id="event-debug-override-enabled"
-                            text="Enable Event Test Override"
-                            value='eventDebugOverrideEnabled'
-                            on-change="on-event-debug-override-enabled-changed"
-                            apply-on-change='true' />
-            <dropdown-list-setting
-                            id="event-theme"
-                            text="Event Number"
-                            value='eventTheme'
-                            options="eventThemeOptions"
-                            on-change="on-event-theme-changed"
-                            apply-on-change='true' />
-        </vertical>
 
         <horizontal spacing='1' pad='0' pad-top='1'>
             <text text="[Memo]" color="#00FFFF"/>
@@ -171,6 +155,29 @@
             <button text="CLEAR HISTORY" on-click="on-clear-history" pref-width="40" />
             <text id="history-clear-message" text="" active="false"/>
         </vertical>
+        <horizontal spacing='1' pad='0' pad-top='1'>
+            <text text="[Event]" color="#00FFFF"/>
+        </horizontal>
+        <toggle-setting id="event-mode-enabled"
+                        text="Enable Event Mode"
+                        value='eventModeEnabled'
+                        on-change="on-event-mode-enabled-changed"
+                        apply-on-change='true' />
+        <vertical id="event-debug-controls" spacing='0'>
+            <toggle-setting id="event-debug-override-enabled"
+                            text="Enable Event Test Override"
+                            value='eventDebugOverrideEnabled'
+                            on-change="on-event-debug-override-enabled-changed"
+                            apply-on-change='true' />
+            <dropdown-list-setting
+                            id="event-theme"
+                            text="Event Number"
+                            value='eventTheme'
+                            options="eventThemeOptions"
+                            on-change="on-event-theme-changed"
+                            apply-on-change='true' />
+        </vertical>
+
         <!-- 下が切れるのでスペーサー -->
         <button text="" pref-width="15" pref-height="10" interactable="false" />
 	</settings-container>

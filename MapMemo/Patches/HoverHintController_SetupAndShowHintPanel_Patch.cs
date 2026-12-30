@@ -161,7 +161,7 @@ namespace MapMemo.Patches
                 // 画面の端から、ゲームと同じ余白をとる
                 var half = edge - new Vector2(ContainerPadding, ContainerPadding);
                 Vector2 center = screen.InverseTransformPoint(hoverHint.worldCenter);
-                var hintHalf = hoverHint.size * 0.5f;
+                var hintHalf = hoverHint.size * 0.5f + Vector2.one * MemoPanelController.Instance.ExtraIconClearance;
 
                 // ゲームと同じ置き方（アイコンの上、入らなければ下）
                 var pos = new Vector2(

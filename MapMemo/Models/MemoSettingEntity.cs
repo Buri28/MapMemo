@@ -64,6 +64,14 @@ namespace Mapmemo.Models
         /// </summary>
         public int TooltipMaxLines { get; set; } = 5;
 
+        public const int DefaultPenIconSize = 100;
+        private int penIconSize = DefaultPenIconSize;
+        public int PenIconSize
+        {
+            get => penIconSize;
+            set => penIconSize = (System.Math.Max(50, System.Math.Min(150, value)) + 2) / 5 * 5;
+        }
+
         // ペンアイコンを動かせる範囲（初期位置からのずれ、設定画面のスライダーと同じ）。詳細パネルの少し外まで。
         // 上へはこれ以上動かすとプレイリストの画像の裏に隠れ、右と下へは中央の画面（160 × 80）からはみ出す（1.39.1～1.44.1 の実画面で確認）
         public const int PenOffsetXMin = -30, PenOffsetXMax = 50;

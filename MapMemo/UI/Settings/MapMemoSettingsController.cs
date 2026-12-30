@@ -323,6 +323,7 @@ namespace MapMemo.UI.Settings
         private void OnPostParse()
         {
             ApplyEventDebugControlsVisibility();
+            FollowPenSlider(penIconSizeSlider, value => PenIconSize = value, 5);
             FollowPenSlider(penOffsetXSlider, value => PenOffsetX = value);
             FollowPenSlider(penOffsetYSlider, value => PenOffsetY = value);
             // The settings list lays out rows by their actual height, including empty text.
@@ -535,6 +536,31 @@ namespace MapMemo.UI.Settings
             }
         }
 
+        [UIComponent("pen-icon-size")] private SliderSetting penIconSizeSlider = null;
+
+        [UIValue("penIconSize")]
+        public int PenIconSize
+        {
+            get => MemoSettingsManager.Instance.PenIconSize;
+            set
+            {
+                if (PenIconSize == value) return;
+                MemoSettingsManager.Instance.PenIconSize = value;
+                var panel = MemoPanelController.Instance;
+                if (panel != null) panel.ApplyIconSize();
+            }
+        }
+
+        [UIAction("reset-pen-size")]
+        private void ResetPenSize()
+        {
+            PenIconSize = Mapmemo.Models.MemoSettingEntity.DefaultPenIconSize;
+            penIconSizeSlider.ReceiveValue();
+        }
+
+        [UIAction("format-pen-size")]
+        private string FormatPenSize(int value) => $"{value}%";
+
         [UIComponent("pen-offset-x")] private SliderSetting penOffsetXSlider = null;
         [UIComponent("pen-offset-y")] private SliderSetting penOffsetYSlider = null;
 
@@ -570,11 +596,11 @@ namespace MapMemo.UI.Settings
         /// BSML の apply-on-change は、最後に操作した値と同じ値を無視します。リセットで値を戻しても記憶は残るため、
         /// リセットの直後に同じ値へ動かすと、表示だけが変わってペンが動きません。そのため、スライダーの変更を直接受け取ります。
         /// </summary>
-        private static void FollowPenSlider(SliderSetting setting, System.Action<int> apply)
+        private static void FollowPenSlider(SliderSetting setting, System.Action<int> apply, int step = 1)
         {
             setting.Slider.valueDidChangeEvent += (slider, value) =>
             {
-                int rounded = Mathf.RoundToInt(value);
+                int rounded = Mathf.RoundToInt(value / step) * step;
                 // ボタンの 1 回分は 1 目盛りよりわずかに小さく、ずれがたまると 1 回分が無視されるため、目盛りに合わせ直す
                 slider.value = rounded;
                 apply(rounded);

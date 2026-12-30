@@ -98,6 +98,12 @@ namespace MapMemo.Domain
             set { settingsEntity.TooltipMaxLines = value; Save(); }
         }
 
+        public int PenIconSize
+        {
+            get => settingsEntity.PenIconSize;
+            set { settingsEntity.PenIconSize = value; Save(); }
+        }
+
         /// <summary> ペンアイコンの初期位置からのずれ（右が正）。</summary>
         public int PenOffsetX => settingsEntity.PenOffsetX;
         /// <summary> ペンアイコンの初期位置からのずれ（上が正）。</summary>

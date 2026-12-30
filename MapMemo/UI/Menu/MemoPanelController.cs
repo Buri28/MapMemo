@@ -34,7 +34,7 @@ namespace MapMemo.UI.Menu
         private const int PenTextTopPadding = 2;
         // ペンアイコンに重ねる装飾マーカーの設定 〇○□❏▱■▪
         private const string PenDecorationMarkerText = "■";
-        // 鉛筆は描画するため、文字は当たり判定と位置の基準にだけ使う
+        // Transparent glyph anchors the drawn icons and their shared tooltip.
         private const string PencilPlaceholderText = "<alpha=#00>■";
         // ペン・★・矢印の寸法（Stats の 96 × 96 のアイコンと同じ比率）を画面の単位へ変換する倍率
         internal const float PenIconScale = 0.085f;
@@ -541,10 +541,10 @@ namespace MapMemo.UI.Menu
             badge.transform.SetParent(penText.transform, false);
             badge.GetComponent<LayoutElement>().ignoreLayout = true;
             var mark = badge.GetComponent<T>();
-            mark.raycastTarget = false;
+            // All three graphics route pointer events to the same ClickableText.
+            mark.raycastTarget = true;
             var material = FindUIMaterial("UINoGlow");
             if (material != null) mark.material = material;
-            mark.rectTransform.sizeDelta = new Vector2(2.6f, 2.6f);
             return mark;
         }
 
@@ -562,10 +562,12 @@ namespace MapMemo.UI.Menu
         private void ShowPenIcon(EventThemeType eventTheme, MemoEntry entry, Color? ratingColor)
         {
             bool pencil = eventTheme == EventThemeType.None;
+            penText.raycastTarget = !pencil;
             penText.text = pencil ? PencilPlaceholderText : GetStyledEventIcon(eventTheme, entry);
             if (pencil && penPencil == null)
             {
                 penPencil = CreateReweightMark<PenPencil>("PenPencil");
+
                 // ★と矢印より奥に描く
                 penPencil.transform.SetAsFirstSibling();
             }
@@ -579,6 +581,23 @@ namespace MapMemo.UI.Menu
             if (pencil && penDecorationMarker != null)
                 penDecorationMarker.gameObject.SetActive(false);
         }
+
+        internal void ApplyIconSize()
+        {
+            if (penText == null) return;
+            if (UsesPencil) PositionPenMark(penPencil);
+            if (reweightStar != null) PositionPenMark(reweightStar);
+            if (reweightArrow != null) PositionPenMark(reweightArrow);
+        }
+
+        private const float GroupScale = 0.70f;
+        private const float BadgeScale = 0.60f;
+        private float IconScale => MemoSettingsManager.Instance.PenIconSize / 100f;
+
+        // The outer edge is about 48 design units from the group center.
+        internal float ExtraIconClearance => UsesPencil
+            ? 48f * PenIconScale * Mathf.Max(0f, GroupScale * IconScale - 1f)
+            : 0f;
 
         private bool UsesPencil => penPencil != null && penPencil.gameObject.activeSelf;
 
@@ -714,8 +733,23 @@ namespace MapMemo.UI.Menu
             else if (mark is ReweightArrow)
                 point = new Vector3(Mathf.Max(point.x + 27f * PenIconScale, bounds.max.x - 0.35f),
                     point.y - 26f * PenIconScale, 0);
-            if (mark.rectTransform.localPosition != point)
-                mark.rectTransform.localPosition = point;
+            // Keep the full group centered even when one of the badges is hidden.
+            // Event glyphs retain their own text layout and edge clearance.
+            bool pencilGroup = UsesPencil;
+            float scale = pencilGroup ? GroupScale * IconScale : 1f;
+            // Midpoint of the star (-26, 25) and arrow (27, -26).
+            var center = bounds.center + new Vector3(0.5f, -0.5f, 0) * PenIconScale;
+            if (scale != 1f) point = center + (point - center) * scale;
+
+            // The mesh uses fixed coordinates. The rect only sets the pointer target.
+            float visualScale = mark is PenPencil ? 0.85f * scale : (pencilGroup ? BadgeScale * IconScale : 1f);
+            // Compensate for the new visual baselines to retain the previous pointer areas.
+            float hitSize = mark is PenPencil ? Mathf.Max(6f / visualScale, 7.5f / GroupScale)
+                : (pencilGroup ? 4.2f / BadgeScale : 4.2f);
+            var rect = mark.rectTransform;
+            if (rect.localScale != Vector3.one * visualScale) rect.localScale = Vector3.one * visualScale;
+            if (rect.sizeDelta != Vector2.one * hitSize) rect.sizeDelta = Vector2.one * hitSize;
+            if (rect.localPosition != point) rect.localPosition = point;
         }
 
         /// <summary>
@@ -1936,10 +1970,11 @@ namespace MapMemo.UI.Menu
         protected override void Draw(VertexHelper mesh)
         {
             var tint = up ? new Color32(255, 70, 80, 255) : new Color32(47, 155, 255, 255);
+            const float arrowScale = 0.9f;
             float sign = up ? 1f : -1f;
-            Vector2 At(float x, float y) => new Vector2(x, y * sign) * MemoPanelController.PenIconScale;
-            Line(mesh, tint, 9f, At(0, -16), At(0, 16));
-            Line(mesh, tint, 9f, At(-15, 1), At(0, 16), At(15, 1));
+            Vector2 At(float x, float y) => new Vector2(x, y * sign) * (MemoPanelController.PenIconScale * arrowScale);
+            Line(mesh, tint, 9f * arrowScale, At(0, -16), At(0, 16));
+            Line(mesh, tint, 9f * arrowScale, At(-15, 1), At(0, 16), At(15, 1));
         }
     }
 
